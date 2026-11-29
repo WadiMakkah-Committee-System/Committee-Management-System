@@ -144,6 +144,8 @@ export interface User {
    * المسار (مثل أعضاء الإدارة) — النموذج يجلب تفاصيل المستخدم وقتها.
    */
   assignments?: UserAssignment[] | null
+  /** أسماء كل إداراته (الأساسية أولًا) — للعرض مجمّعة. غائب في المسارات القديمة. */
+  department_names?: string[]
   job_title_id: string | null
   job_title: JobTitle | null
   status: UserStatus

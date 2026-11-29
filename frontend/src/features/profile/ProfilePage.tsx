@@ -5,7 +5,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import { UserStatusBadge, RoleBadge } from '@/components/ui/StatusBadge'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { ErrorState } from '@/components/ui/ErrorState'
-import { assignedRoles, roleLabel, formatDateTime } from '@/lib/utils'
+import { assignedRoles, departmentsLabel, roleLabel, formatDateTime } from '@/lib/utils'
 import { MySignatureCard } from './MySignatureCard'
 
 function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
@@ -55,8 +55,8 @@ export function ProfilePage() {
           <InfoRow icon={<Mail size={16} />} label="البريد الإلكتروني" value={me.email} />
           <InfoRow
             icon={<Building2 size={16} />}
-            label="الإدارة"
-            value={me.department ? me.department.name : 'بدون إدارة (سوبر أدمن)'}
+            label={(me.department_names?.length ?? 0) > 1 ? 'الإدارات' : 'الإدارة'}
+            value={departmentsLabel(me, 'بدون إدارة (سوبر أدمن)')}
           />
           <InfoRow
             icon={<ShieldCheck size={16} />}

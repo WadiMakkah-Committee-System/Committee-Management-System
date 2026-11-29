@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Crown, NotebookPen, Search, Users as UsersIcon, X } from 'lucide-react'
 import { Avatar } from '@/components/ui/Avatar'
-import { cn } from '@/lib/utils'
+import { cn, departmentsLabel } from '@/lib/utils'
 import type { User } from '@/types'
 
 /** يُستخدم كمفتاح تجميع لمن لا تتوفر له إدارة (dep_id فارغ) — يُعرض دائمًا كآخر مجموعة. */
@@ -62,7 +62,7 @@ export function MemberPicker({
       (u) =>
         `${u.first_name} ${u.last_name}`.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        (u.department?.name.toLowerCase().includes(q) ?? false) ||
+        departmentsLabel(u, '').toLowerCase().includes(q) ||
         (u.job_title?.name.toLowerCase().includes(q) ?? false),
     )
   }, [users, search])

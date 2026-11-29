@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useUserDetail, useSuspendUser, useReactivateUser, useUpdateUser } from '@/hooks/useUsers'
 import { usePermissionsCatalog } from '@/hooks/useRoles'
-import { assignedRoles, extractErrorMessage, roleLabel } from '@/lib/utils'
+import { assignedRoles, departmentsLabel, extractErrorMessage, roleLabel } from '@/lib/utils'
 
 interface MemberDetailModalProps {
   userId: string | null
@@ -103,7 +103,7 @@ export function MemberDetailModal({
               </div>
               <div className="flex items-center gap-2 text-sm">
                 <Building2 size={15} className="text-text-muted" />
-                <span className="text-text-secondary">{user.department?.name ?? 'بدون إدارة'}</span>
+                <span className="text-text-secondary">{departmentsLabel(user, 'بدون إدارة')}</span>
               </div>
               {user.assignments && user.assignments.length > 0 && (
                 <div className="flex flex-col gap-1 text-sm sm:col-span-2">

@@ -9,7 +9,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import { NotificationBell } from './NotificationBell'
 import { RoleSwitcher } from './RoleSwitcher'
 import { ThemeToggle } from './ThemeToggle'
-import { roleLabel } from '@/lib/utils'
+import { departmentsLabel, roleLabel } from '@/lib/utils'
 
 export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const user = useAuthStore((s) => s.user)
@@ -64,8 +64,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
               <span className="block text-sm font-semibold leading-tight text-text-primary">
                 {user.first_name} {user.last_name}
               </span>
-              <span className="block text-xs leading-tight text-text-muted">
+              <span className="block max-w-[16rem] truncate text-xs leading-tight text-text-muted" title={departmentsLabel(user, '')}>
                 {roleLabel(user.role)}
+                {departmentsLabel(user, '') && ` · ${departmentsLabel(user, '')}`}
               </span>
             </span>
             <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ${menuOpen ? 'rotate-180' : ''}`} />

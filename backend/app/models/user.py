@@ -271,6 +271,33 @@ class User(Base):
         loaded = sa_inspect(self).attrs.assignment_links.loaded_value
         return None if loaded is NO_VALUE else list(loaded)
 
+    @property
+    def department_names(self) -> list[str]:
+        """
+        أسماء كل إدارات المستخدم (طلب لاما 2026-11-29: تظهر كلها معًا، مثل
+        "مكتب الرئيس التنفيذي، الإدارة القانونية، الخدمات المشتركة") —
+        الأساسية أولًا ثم بقية تعييناته أبجديًا بلا تكرار. بلا أي استعلام إضافي: من
+        assignment_links لو محمّلة، وإلا من department_assignment_rows (مسار
+        المصادقة و/me)، وإلا الإدارة الأساسية وحدها.
+        """
+        state = sa_inspect(self).attrs
+        names: dict[str, str] = {}
+        department = state.department.loaded_value
+        if department not in (NO_VALUE, None):
+            names[str(department.dep_id)] = department.name
+        links = state.assignment_links.loaded_value
+        if links is not NO_VALUE:
+            for link in links:
+                names.setdefault(str(link.dep_id), link.department.name)
+        else:
+            rows = state.department_assignment_rows.loaded_value
+            if rows not in (NO_VALUE, None):
+                for row in rows:
+                    names.setdefault(row["dep_id"], row.get("dep_name") or "")
+        primary = names.pop(str(department.dep_id), None) if department not in (NO_VALUE, None) else None
+        # الأساسية أولًا، ثم البقية أبجديًا (ترتيب ثابت بكل المسارات).
+        return ([primary] if primary else []) + sorted(n for n in names.values() if n)
+
     def scope_covers_department(self, scope: str | None, dep_id: uuid.UUID | None) -> bool:
         """
         هل نطاق مرتبط بالإدارة (department/department_tree) يغطي إدارة معيّنة؟
