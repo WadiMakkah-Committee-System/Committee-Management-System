@@ -369,16 +369,15 @@ export function departmentHierarchyOptions(
 }
 
 /**
- * إدارات المستخدم الأخرى غير الأساسية (تعدد الإدارات — migration 0052)، بلا
- * تكرار — لعرض "+N" بجانب الإدارة الأساسية. [] لو التعيينات غير محمّلة.
+ * كل إدارات المستخدم كنص واحد، مثل "مكتب الرئيس التنفيذي، الإدارة القانونية،
+ * إدارة الخدمات المشتركة" (طلب لاما 2026-11-29 — تعدد الإدارات، migration
+ * 0052). الأساسية أولًا. fallback لو ما له أي إدارة.
  */
-export function otherDepartmentNames(user: {
-  dep_id: string | null
-  assignments?: { department: { dep_id: string; name: string } }[] | null
-}): string[] {
-  const names = new Map<string, string>()
-  for (const a of user.assignments ?? []) {
-    if (a.department.dep_id !== user.dep_id) names.set(a.department.dep_id, a.department.name)
-  }
-  return [...names.values()]
+export function departmentsLabel(
+  user: { department?: { name: string } | null; department_names?: string[] } | null | undefined,
+  fallback = '—',
+): string {
+  if (!user) return fallback
+  if (user.department_names && user.department_names.length > 0) return user.department_names.join('، ')
+  return user.department?.name ?? fallback
 }

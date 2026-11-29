@@ -86,6 +86,7 @@ _children = (
 _row = func.jsonb_build_object(
     "role_id", _udr.c.role_id,
     "dep_id", _udr_dep.c.dep_id,
+    "dep_name", _udr_dep.c.name,
     "parent_dep_id", _udr_dep.c.parent_dep_id,
     "child_dep_ids", _children,
 )

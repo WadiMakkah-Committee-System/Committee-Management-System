@@ -348,7 +348,9 @@ def _resolve_role(label: str, roles: list[Role]) -> Role | None:
         return matches[0] if len(matches) == 1 else None
 
     for alias, names in ROLE_ALIASES.items():
-        if _key(alias) == _key(label):
+        # يُقبل اسم النموذج نفسه أو أي من أسمائه البديلة ("ادمن" = "مدير إدارة
+        # (أدمن)") — فيُفهم الملف سواء كُتب بأسماء النموذج أو بأسماء الأدوار.
+        if _key(label) in {_key(alias), *(_key(n) for n in names)}:
             for name in names:
                 if _key(name) in by_name:
                     return by_name[_key(name)]

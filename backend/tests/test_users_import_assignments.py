@@ -382,3 +382,38 @@ async def test_department_detail_lists_multi_department_members(
         assert user_id in {m["user_id"] for m in detail["members"]}
     filtered = await client.get(f"/api/v1/users?dep_id={org['legal'].dep_id}", headers=auth_headers)
     assert user_id in {u["user_id"] for u in filtered.json()}
+
+
+async def test_department_names_listed_everywhere(client: AsyncClient, auth_headers, super_admin_user) -> None:
+    """كل إدارات المستخدم تظهر مجمّعة (الأساسية أولًا) — بالقائمة، وبـ/me بعد الدخول."""
+    org = await _org()
+    admin = await _scoped_role(client, auth_headers, "أدمن تجريبي", "department")
+    office = await _scoped_role(client, auth_headers, "مكتب تنفيذي تجريبي", "department")
+    created = await _create_with_assignments(
+        client,
+        auth_headers,
+        [
+            {"role_id": office, "dep_id": str(org["office"].dep_id)},
+            {"role_id": admin, "dep_id": str(org["legal"].dep_id)},
+            {"role_id": admin, "dep_id": str(org["shared"].dep_id)},
+        ],
+        username="moath5",
+    )
+    expected = ["مكتب الرئيس التنفيذي", *sorted(["الإدارة القانونية", "إدارة الخدمات المشتركة"])]
+    assert created.json()["department_names"] == expected
+    listed = (await client.get("/api/v1/users", headers=auth_headers)).json()
+    assert next(u for u in listed if u["username"] == "moath5")["department_names"] == expected
+    login = await client.post("/api/v1/auth/login", json={"username": "moath5", "password": "StrongPass1"})
+    assert login.json()["user"]["department_names"] == expected
+
+
+def test_role_alias_names_are_accepted_as_labels() -> None:
+    """«ادمن» (اسم بديل) يُفهم مثل «مدير إدارة (أدمن)» حتى لو اسم الدور بالنظام admin."""
+    from types import SimpleNamespace
+
+    from app.services.user_import_service import _resolve_role
+
+    admin = SimpleNamespace(name="admin", description=None)
+    other = SimpleNamespace(name="مستخدم نظام", description=None)
+    assert _resolve_role("ادمن", [admin, other]) is admin
+    assert _resolve_role("مدير إدارة (أدمن)", [admin, other]) is admin
