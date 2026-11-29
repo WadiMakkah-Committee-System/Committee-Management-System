@@ -405,3 +405,15 @@ async def test_department_names_listed_everywhere(client: AsyncClient, auth_head
     assert next(u for u in listed if u["username"] == "moath5")["department_names"] == expected
     login = await client.post("/api/v1/auth/login", json={"username": "moath5", "password": "StrongPass1"})
     assert login.json()["user"]["department_names"] == expected
+
+
+def test_role_alias_names_are_accepted_as_labels() -> None:
+    """«ادمن» (اسم بديل) يُفهم مثل «مدير إدارة (أدمن)» حتى لو اسم الدور بالنظام admin."""
+    from types import SimpleNamespace
+
+    from app.services.user_import_service import _resolve_role
+
+    admin = SimpleNamespace(name="admin", description=None)
+    other = SimpleNamespace(name="مستخدم نظام", description=None)
+    assert _resolve_role("ادمن", [admin, other]) is admin
+    assert _resolve_role("مدير إدارة (أدمن)", [admin, other]) is admin
