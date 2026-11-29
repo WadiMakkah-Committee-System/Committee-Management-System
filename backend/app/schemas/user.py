@@ -136,6 +136,8 @@ class UserOut(BaseModel):
     department: DepartmentOut | None = None
     # تعيينات (إدارة + دور) — null حين لا يحمّلها المسار (راجعي User.assignments).
     assignments: list[UserAssignmentOut] | None = None
+    # أسماء كل إداراته (الأساسية أولًا) — للعرض: "الإدارة القانونية، مكتب الرئيس…"
+    department_names: list[str] = []
     job_title_id: uuid.UUID | None
     job_title: JobTitleOut | None = None
     status: UserStatus
