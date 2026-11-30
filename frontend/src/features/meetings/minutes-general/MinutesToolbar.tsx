@@ -1,24 +1,28 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useEditorState, type Editor } from '@tiptap/react'
+import { useState, type ReactNode } from 'react'
+import type { Editor } from '@tiptap/react'
 import {
+  AArrowDown,
+  AArrowUp,
   AlignCenter,
   AlignLeft,
   AlignRight,
+  Baseline,
+  BetweenHorizontalEnd,
   BetweenHorizontalStart,
+  BetweenVerticalEnd,
   BetweenVerticalStart,
   Bold,
-  Check,
-  ChevronDown,
   Columns3,
-  Ellipsis,
+  CornerDownLeft,
+  Highlighter,
   Italic,
   List,
   ListOrdered,
   PanelTop,
+  PenLine,
   Redo2,
   RemoveFormatting,
   Rows3,
-  Table as TableIcon,
   TableCellsMerge,
   TableCellsSplit,
   TextAlignJustify,
@@ -28,35 +32,34 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useActiveEditor } from './activeEditorContext'
+import { BlockStyleMenu } from './toolbar/BlockStyleMenu'
+import { ColorSplitButton } from './toolbar/ColorSplitButton'
+import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_TEXT_COLOR, pushRecent } from './toolbar/colorPalettes'
+import { FontSizeControl } from './toolbar/FontSizeControl'
+import { BigButton, GroupDivider, RibbonGroup, ToolButton, ToolRow } from './toolbar/RibbonPrimitives'
+import { TableGridPicker } from './toolbar/TableGridPicker'
+import { BLOCK_STYLES, stepFontSize, useToolbarState, type RibbonTab, type ToolbarState } from './toolbar/toolbarState'
 
 /**
  * الهدف:
- * شريط أدوات ثابت أعلى محضر "القالب العام" مثل شريط الوورد — بدل الأشرطة الصغيرة
- * التي كانت تظهر داخل كل قسم عند التركيز فقط، فكانت الأدوات شبه مخفية.
+ * ريبون تنسيق ثابت أعلى محضر "القالب العام" بشكل الوورد: تبويبات (الرئيسية،
+ * إدراج، وتبويب "جدول" السياقي) وتحت كل تبويب مجموعات معنونة.
  *
  * المسؤولية:
- * يعرض أدوات التنسيق مجمّعة (تراجع/إعادة، نمط الفقرة، الخط، القوائم، المحاذاة،
- * الجدول، مسح التنسيق) ويطبّقها على المحرر الغني النشط (activeEditorContext).
- * أدوات الجدول تظهر بصف سياقي مستقل فقط حين يكون المؤشر داخل جدول.
+ * يطبّق أوامر التنسيق على المحرر الغني النشط (activeEditorContext): نمط الفقرة،
+ * حجم الخط ولونه والتظليل، عريض/مائل/تسطير، القوائم والمحاذاة، الجداول.
  *
  * المدخلات:
- * - compact: لوحة المحضر الضيقة داخل غرفة الاجتماع — القوائم والمحاذاة ومسح
- *   التنسيق وإدراج الجدول تنتقل تحت زر "المزيد" ويختفي النص الإرشادي.
+ * - compact: لوحة المحضر الضيقة داخل غرفة الاجتماع — بلا عناوين مجموعات ولا نص الحالة.
  * - className: أصناف إضافية (مثل موضع الالتصاق sticky).
  *
  * قواعد العمل:
- * - الأدوات المتاحة فقط هي المسموحة بالقائمة البيضاء بالخادم
- *   (backend/app/services/minutes_general/editor_content.py): فقرات، عناوين 1–3،
- *   قوائم، جداول، عريض/مائل/تسطير، محاذاة (يمين/وسط/يسار/ضبط). لا يُضاف هنا
- *   أي تنسيق آخر (حجم خط، ألوان...) بدون تعديل القائمة البيضاء أولًا.
- * - الشريط معطّل بالكامل لو لا يوجد قسم غني محدد، أو القسم مقفل للقراءة فقط
- *   (عضو آخر يحرره الآن). إخفاء/تعطيل الأزرار ليس حماية — الحماية بالخادم.
+ * - كل الأدوات ضمن القائمة البيضاء بالخادم (editor_content.py، allow_styles للمحاضر):
+ *   حجم الخط 6–72 نقطة، أي لون ‎#rrggbb للخط والتظليل (قرار 2026-11-30).
+ * - الريبون معطّل لو لا يوجد قسم غني محدد أو القسم مقفل (عضو آخر يحرره).
+ *   التعطيل بالواجهة ليس حماية — الحماية بالخادم.
  *
- * التأثيرات الجانبية: يعدّل مستند المحرر النشط فقط؛ الحفظ يتم عبر onChange
- * المعتاد للمحرر (لا يستدعي أي API بنفسه).
- *
- * ملاحظة تقنية: كل الأزرار تنفَّذ عند mousedown مع preventDefault حتى لا يفقد
- * المحرر تركيزه وموضع المؤشر قبل تنفيذ الأمر.
+ * التأثيرات الجانبية: يعدّل مستند المحرر النشط فقط؛ الحفظ عبر onChange المعتاد.
  */
 
 interface MinutesToolbarProps {
@@ -64,57 +67,38 @@ interface MinutesToolbarProps {
   className?: string
 }
 
-/** أنماط الفقرة المتاحة في القائمة المنسدلة (تطابق مستويات العناوين المسموحة). */
-const BLOCK_STYLES = [
-  { key: 'paragraph', label: 'نص عادي', level: null },
-  { key: 'h1', label: 'عنوان 1', level: 1 },
-  { key: 'h2', label: 'عنوان 2', level: 2 },
-  { key: 'h3', label: 'عنوان 3', level: 3 },
-] as const
-
-type BlockKey = (typeof BLOCK_STYLES)[number]['key']
-type Align = 'right' | 'center' | 'left' | 'justify'
-
-/**
- * الهدف: قراءة حالة المحرر النشط التي يحتاجها الشريط (الأزرار المفعّلة وما يمكن تنفيذه).
- *
- * المدخلات: editor — المحرر النشط أو null.
- * المخرجات: الحالة، أو null لو لا يوجد محرر.
- * ملاحظة: useEditorState يعيد الرسم فقط عند تغيّر القيم المختارة (أداء).
- */
-function useToolbarState(editor: Editor | null) {
-  return useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      if (!e) return null
-      const level = ([1, 2, 3] as const).find((l) => e.isActive('heading', { level: l }))
-      const align: Align | null =
-        (['right', 'center', 'left', 'justify'] as const).find((a) => e.isActive({ textAlign: a })) ?? null
-      return {
-        editable: e.isEditable,
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-        block: (level ? `h${level}` : 'paragraph') as BlockKey,
-        bold: e.isActive('bold'),
-        italic: e.isActive('italic'),
-        underline: e.isActive('underline'),
-        bullet: e.isActive('bulletList'),
-        ordered: e.isActive('orderedList'),
-        align,
-        inTable: e.isActive('table'),
-        canMerge: e.can().mergeCells(),
-        canSplit: e.can().splitCell(),
-      }
-    },
-  })
+/** تفضيلات الريبون التي تبقى عند التنقل بين الأقسام (التبويب وآخر الألوان). */
+interface RibbonPrefs {
+  tab: RibbonTab
+  setTab: (tab: RibbonTab) => void
+  textColor: string
+  highlightColor: string
+  recent: string[]
+  rememberColor: (kind: 'text' | 'highlight', color: string) => void
 }
 
 export function MinutesToolbar(props: MinutesToolbarProps) {
   const editor = useActiveEditor()?.editor ?? null
-  // إعادة تركيب جسم الشريط عند تبدّل المحرر النشط: useEditorState لا يعيد الحساب
-  // عند تغيّر المحرر نفسه إلا مع أول تعديل لاحق، فبدون هذا كان الشريط يبقى معطّلًا
+  const [tab, setTab] = useState<RibbonTab>('home')
+  const [textColor, setTextColor] = useState(DEFAULT_TEXT_COLOR)
+  const [highlightColor, setHighlightColor] = useState(DEFAULT_HIGHLIGHT_COLOR)
+  const [recent, setRecent] = useState<string[]>([])
+  const prefs: RibbonPrefs = {
+    tab,
+    setTab,
+    textColor,
+    highlightColor,
+    recent,
+    rememberColor: (kind, color) => {
+      if (kind === 'text') setTextColor(color)
+      else setHighlightColor(color)
+      setRecent((list) => pushRecent(list, color))
+    },
+  }
+  // إعادة تركيب جسم الريبون عند تبدّل المحرر النشط: useEditorState لا يعيد الحساب
+  // عند تغيّر المحرر نفسه إلا مع أول تعديل لاحق، فبدون هذا كان الريبون يبقى معطّلًا
   // بعد أول نقرة داخل القسم حتى يكتب المستخدم شيئًا.
-  return <ToolbarBody key={editorKey(editor)} editor={editor} {...props} />
+  return <RibbonBody key={editorKey(editor)} editor={editor} prefs={prefs} {...props} />
 }
 
 /** معرّف ثابت لكل محرر (لمفتاح إعادة التركيب) — WeakMap حتى لا يمنع تحرير الذاكرة. */
@@ -130,97 +114,27 @@ function editorKey(editor: Editor | null): string {
   return `editor-${id}`
 }
 
-/** جسم الشريط لمحرر نشط واحد (أو بلا محرر = معطّل). */
-function ToolbarBody({ editor, compact, className }: MinutesToolbarProps & { editor: Editor | null }) {
-  const state = useToolbarState(editor)
-  const [moreOpen, setMoreOpen] = useState(false)
+type Chain = ReturnType<Editor['chain']>
 
+/** جسم الريبون لمحرر نشط واحد (أو بلا محرر = معطّل). */
+function RibbonBody({
+  editor,
+  prefs,
+  compact,
+  className,
+}: MinutesToolbarProps & { editor: Editor | null; prefs: RibbonPrefs }) {
+  const state = useToolbarState(editor)
   // isEditable يُقرأ مباشرة أيضًا: قفل القسم (عضو آخر يحرره) لا يُطلق transaction دائمًا.
   const enabled = !!state?.editable && !!editor?.isEditable
+  const s = enabled ? state : null
   /** سلسلة أوامر تبدأ بإعادة التركيز لموضع المؤشر في المحرر النشط. */
-  const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
+  const run = (command: (chain: Chain) => Chain) => {
     if (!editor || !enabled) return
     command(editor.chain().focus()).run()
   }
-  // بلا محرر: كل الأزرار تظهر بلا حالة "مفعّل" (الكل رمادي).
-  const s = enabled ? state : null
-
-  const listTools = (
-    <ToolGroup>
-      <ToolButton
-        label="قائمة مرقمة"
-        active={s?.ordered}
-        disabled={!enabled}
-        onRun={() => run((c) => c.toggleOrderedList())}
-      >
-        <ListOrdered size={16} />
-      </ToolButton>
-      <ToolButton
-        label="قائمة نقطية"
-        active={s?.bullet}
-        disabled={!enabled}
-        onRun={() => run((c) => c.toggleBulletList())}
-      >
-        <List size={16} />
-      </ToolButton>
-    </ToolGroup>
-  )
-
-  const alignTools = (
-    <ToolGroup>
-      <ToolButton
-        label="محاذاة لليمين"
-        active={s?.align === 'right' || (!!s && !s.align)}
-        disabled={!enabled}
-        onRun={() => run((c) => c.setTextAlign('right'))}
-      >
-        <AlignRight size={16} />
-      </ToolButton>
-      <ToolButton
-        label="توسيط"
-        active={s?.align === 'center'}
-        disabled={!enabled}
-        onRun={() => run((c) => c.setTextAlign('center'))}
-      >
-        <AlignCenter size={16} />
-      </ToolButton>
-      <ToolButton
-        label="محاذاة لليسار"
-        active={s?.align === 'left'}
-        disabled={!enabled}
-        onRun={() => run((c) => c.setTextAlign('left'))}
-      >
-        <AlignLeft size={16} />
-      </ToolButton>
-      <ToolButton
-        label="ضبط (محاذاة من الطرفين)"
-        active={s?.align === 'justify'}
-        disabled={!enabled}
-        onRun={() => run((c) => c.setTextAlign('justify'))}
-      >
-        <TextAlignJustify size={16} />
-      </ToolButton>
-    </ToolGroup>
-  )
-
-  const insertTools = (
-    <ToolGroup>
-      <ToolButton
-        label="إدراج جدول"
-        disabled={!enabled || !!s?.inTable}
-        onRun={() => run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
-      >
-        <TableIcon size={16} />
-      </ToolButton>
-      <ToolButton
-        label="مسح التنسيق"
-        disabled={!enabled}
-        onRun={() => run((c) => c.unsetAllMarks().clearNodes().unsetTextAlign())}
-      >
-        <RemoveFormatting size={16} />
-      </ToolButton>
-    </ToolGroup>
-  )
+  // تبويب "جدول" سياقي: يختفي خارج الجدول فيرجع العرض للرئيسية.
+  const tab: RibbonTab = prefs.tab === 'table' && !s?.inTable ? 'home' : prefs.tab
+  const sectionName = sectionNameOf(editor)
 
   return (
     <div
@@ -232,211 +146,98 @@ function ToolbarBody({ editor, compact, className }: MinutesToolbarProps & { edi
         className,
       )}
     >
-      <div className={cn('flex flex-wrap items-center gap-y-1', compact ? 'px-1.5 py-1' : 'px-2 py-1.5')}>
-        <ToolGroup>
-          <ToolButton
-            label="تراجع"
-            shortcut="Ctrl+Z"
-            disabled={!enabled || !s?.canUndo}
-            onRun={() => run((c) => c.undo())}
+      <div
+        className="flex items-center gap-1 border-b border-border-default px-2"
+        role="tablist"
+        aria-label="تبويبات التنسيق"
+      >
+        <RibbonTabButton id="home" current={tab} onSelect={prefs.setTab}>
+          الرئيسية
+        </RibbonTabButton>
+        <RibbonTabButton id="insert" current={tab} onSelect={prefs.setTab}>
+          إدراج
+        </RibbonTabButton>
+        {s?.inTable && (
+          <RibbonTabButton id="table" current={tab} onSelect={prefs.setTab} contextual>
+            جدول
+          </RibbonTabButton>
+        )}
+        {!compact && (
+          <p
+            className="ms-auto flex min-w-0 items-center gap-1.5 truncate ps-3 text-xs text-text-muted"
+            aria-live="polite"
           >
-            <Undo2 size={16} />
-          </ToolButton>
-          <ToolButton
-            label="إعادة"
-            shortcut="Ctrl+Y"
-            disabled={!enabled || !s?.canRedo}
-            onRun={() => run((c) => c.redo())}
-          >
-            <Redo2 size={16} />
-          </ToolButton>
-        </ToolGroup>
-        <Separator />
-        <BlockStyleMenu
-          value={s?.block ?? 'paragraph'}
-          disabled={!enabled}
-          compact={compact}
-          onSelect={(key) => {
-            const style = BLOCK_STYLES.find((b) => b.key === key)
-            if (!style) return
-            run((c) => (style.level ? c.setHeading({ level: style.level }) : c.setParagraph()))
-          }}
-        />
-        <Separator />
-        <ToolGroup>
-          <ToolButton
-            label="عريض"
-            shortcut="Ctrl+B"
-            active={s?.bold}
-            disabled={!enabled}
-            onRun={() => run((c) => c.toggleBold())}
-          >
-            <Bold size={16} />
-          </ToolButton>
-          <ToolButton
-            label="مائل"
-            shortcut="Ctrl+I"
-            active={s?.italic}
-            disabled={!enabled}
-            onRun={() => run((c) => c.toggleItalic())}
-          >
-            <Italic size={16} />
-          </ToolButton>
-          <ToolButton
-            label="تسطير"
-            shortcut="Ctrl+U"
-            active={s?.underline}
-            disabled={!enabled}
-            onRun={() => run((c) => c.toggleUnderline())}
-          >
-            <Underline size={16} />
-          </ToolButton>
-        </ToolGroup>
-        {compact ? (
-          <>
-            <Separator />
-            <ToolButton label="المزيد" active={moreOpen} expanded={moreOpen} onRun={() => setMoreOpen((v) => !v)}>
-              <Ellipsis size={16} />
-            </ToolButton>
-          </>
-        ) : (
-          <>
-            <Separator />
-            {listTools}
-            <Separator />
-            {alignTools}
-            <Separator />
-            {insertTools}
-            {!enabled && (
-              <p className="ms-auto ps-3 text-xs text-text-muted" aria-live="polite">
-                اضغط داخل أي فقرة في المحضر لتفعيل أدوات التنسيق
-              </p>
+            {enabled ? (
+              <>
+                <PenLine size={12} className="shrink-0 text-brand-primary" />
+                <span className="truncate">
+                  تحرير: <span className="text-text-secondary">{sectionName || 'فقرة'}</span>
+                </span>
+              </>
+            ) : (
+              'اضغط داخل أي فقرة في المحضر لتفعيل أدوات التنسيق'
             )}
-          </>
+          </p>
         )}
       </div>
 
-      {compact && moreOpen && (
-        <div className="flex flex-wrap items-center gap-y-1 border-t border-border-default px-1.5 py-1">
-          {listTools}
-          <Separator />
-          {alignTools}
-          <Separator />
-          {insertTools}
-        </div>
-      )}
-
-      {enabled && s?.inTable && (
-        <div
-          className={cn(
-            'flex flex-wrap items-center gap-y-1 border-t border-border-default bg-brand-primary/[0.04]',
-            compact ? 'px-1.5 py-1' : 'px-2 py-1.5',
-          )}
-          role="group"
-          aria-label="أدوات الجدول"
-        >
-          {!compact && <span className="pe-2 text-xs font-medium text-brand-primary">أدوات الجدول</span>}
-          <ToolGroup>
-            <ToolButton label="إضافة صف" onRun={() => run((c) => c.addRowAfter())}>
-              <BetweenHorizontalStart size={16} />
-            </ToolButton>
-            <ToolButton label="إضافة عمود" onRun={() => run((c) => c.addColumnAfter())}>
-              <BetweenVerticalStart size={16} />
-            </ToolButton>
-            <ToolButton label="حذف الصف" onRun={() => run((c) => c.deleteRow())}>
-              <Rows3 size={16} />
-            </ToolButton>
-            <ToolButton label="حذف العمود" onRun={() => run((c) => c.deleteColumn())}>
-              <Columns3 size={16} />
-            </ToolButton>
-          </ToolGroup>
-          <Separator />
-          <ToolGroup>
-            <ToolButton label="دمج الخلايا" disabled={!s.canMerge} onRun={() => run((c) => c.mergeCells())}>
-              <TableCellsMerge size={16} />
-            </ToolButton>
-            <ToolButton label="تقسيم الخلية" disabled={!s.canSplit} onRun={() => run((c) => c.splitCell())}>
-              <TableCellsSplit size={16} />
-            </ToolButton>
-            <ToolButton label="صف العناوين" onRun={() => run((c) => c.toggleHeaderRow())}>
-              <PanelTop size={16} />
-            </ToolButton>
-          </ToolGroup>
-          <Separator />
-          <ToolButton label="حذف الجدول" tone="danger" onRun={() => run((c) => c.deleteTable())}>
-            <Trash2 size={16} />
-          </ToolButton>
-        </div>
-      )}
+      <div
+        role="tabpanel"
+        // ارتفاع ثابت بالوضع العادي حتى لا "يقفز" الريبون عند التنقل بين التبويبات.
+        className={cn(
+          'flex flex-wrap items-stretch gap-y-2',
+          compact ? 'px-1.5 py-1.5' : 'min-h-[97px] px-2.5 pt-2 pb-1.5',
+        )}
+      >
+        {tab === 'home' && <HomeTab s={s} enabled={enabled} run={run} prefs={prefs} compact={compact} />}
+        {tab === 'insert' && <InsertTab enabled={enabled} run={run} compact={compact} />}
+        {tab === 'table' && s && <TableTab s={s} run={run} compact={compact} />}
+      </div>
     </div>
   )
 }
 
-/** مجموعة أزرار متجاورة (مثل مجموعات شريط الوورد). */
-function ToolGroup({ children }: { children: ReactNode }) {
-  return <div className="flex items-center gap-0.5">{children}</div>
+/** اسم القسم المحرَّر الآن (aria-label الذي يمرره RichTextEditor) — لسطر الحالة. */
+function sectionNameOf(editor: Editor | null): string {
+  const attrs = editor?.options.editorProps?.attributes
+  if (!attrs || typeof attrs === 'function') return ''
+  return attrs['aria-label'] ?? ''
 }
 
-/** فاصل رأسي بين المجموعات. */
-function Separator() {
-  return <span className="mx-1.5 h-5 w-px shrink-0 bg-border-default" aria-hidden />
-}
-
-/**
- * الهدف: زر أداة واحد بالشريط.
- *
- * المدخلات:
- * - label: الاسم (يظهر كتلميح ولقارئ الشاشة)، shortcut: اختصار لوحة المفاتيح إن وجد.
- * - active: الحالة مفعّلة الآن (مثل النص عريض) — تُعلن عبر aria-pressed.
- * - disabled: معطّل. tone: "danger" للأوامر الحذفية.
- * - expanded: لزر يفتح/يغلق قائمة (aria-expanded).
- * - onRun: الأمر (يُنفَّذ عند mousedown حتى لا يفقد المحرر التركيز، وعند Enter/Space
- *   من لوحة المفاتيح عبر click العادي).
- */
-function ToolButton({
-  label,
-  shortcut,
-  active,
-  disabled,
-  tone,
-  expanded,
-  onRun,
+/** زر تبويب بالريبون. contextual: تبويب يظهر بسياق معيّن (الجدول) بلون الهوية. */
+function RibbonTabButton({
+  id,
+  current,
+  onSelect,
+  contextual,
   children,
 }: {
-  label: string
-  shortcut?: string
-  active?: boolean
-  disabled?: boolean
-  tone?: 'danger'
-  expanded?: boolean
-  onRun: () => void
+  id: RibbonTab
+  current: RibbonTab
+  onSelect: (tab: RibbonTab) => void
+  contextual?: boolean
   children: ReactNode
 }) {
-  const title = shortcut ? `${label} (${shortcut})` : label
+  const selected = id === current
   return (
     <button
       type="button"
-      title={title}
-      aria-label={label}
-      aria-pressed={expanded === undefined && active !== undefined ? !!active : undefined}
-      aria-expanded={expanded}
-      disabled={disabled}
+      role="tab"
+      aria-selected={selected}
       onMouseDown={(e) => {
-        // الفأرة: ننفّذ هنا ونمنع انتقال التركيز (فيبقى المؤشر بمكانه بالمحرر).
         e.preventDefault()
-        if (!disabled && e.button === 0) onRun()
+        if (e.button === 0) onSelect(id)
       }}
       onClick={(e) => {
-        // لوحة المفاتيح فقط (detail = 0): Enter/Space على الزر.
-        if (e.detail === 0 && !disabled) onRun()
+        if (e.detail === 0) onSelect(id)
       }}
       className={cn(
-        'flex h-8 w-8 items-center justify-center rounded-sm text-text-secondary transition-colors',
-        'hover:bg-bg-elevated hover:text-text-primary',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40',
-        'disabled:pointer-events-none disabled:opacity-35',
-        active && 'bg-brand-primary/12 text-brand-primary hover:bg-brand-primary/16 hover:text-brand-primary',
-        tone === 'danger' && 'hover:bg-danger-bg hover:text-danger',
+        '-mb-px border-b-2 px-3 pt-2 pb-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40',
+        selected
+          ? 'border-brand-primary font-semibold text-brand-primary'
+          : 'border-transparent text-text-secondary hover:text-text-primary',
+        contextual && !selected && 'text-brand-primary/80',
+        contextual && 'rounded-t-sm bg-brand-primary/[0.06]',
       )}
     >
       {children}
@@ -444,124 +245,334 @@ function ToolButton({
   )
 }
 
-/**
- * الهدف: قائمة منسدلة لنمط الفقرة (نص عادي / عنوان 1–3) مثل "الأنماط" بالوورد.
- *
- * المدخلات:
- * - value: النمط الحالي عند المؤشر. disabled: معطّلة. compact: عرض أضيق.
- * - onSelect: يُستدعى بالنمط المختار.
- *
- * ملاحظة: القائمة مبنية بأزرار (لا <select>) لأن select الأصلي يسحب التركيز من
- * المحرر فيضيع موضع المؤشر. تُغلق بالنقر خارجها أو بـ Escape.
- */
-function BlockStyleMenu({
-  value,
-  disabled,
-  compact,
-  onSelect,
-}: {
-  value: BlockKey
-  disabled: boolean
+interface TabProps {
+  enabled: boolean
+  run: (command: (chain: Chain) => Chain) => void
   compact?: boolean
-  onSelect: (key: BlockKey) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const current = BLOCK_STYLES.find((b) => b.key === value) ?? BLOCK_STYLES[0]
-  // لو تعطّل الشريط والقائمة مفتوحة (مثلًا قُفل القسم) تُعامل كمغلقة.
-  const isOpen = open && !disabled
+}
 
-  useEffect(() => {
-    if (!isOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [isOpen])
-
-  const choose = (key: BlockKey) => {
-    onSelect(key)
-    setOpen(false)
-  }
-
+/** تبويب "الرئيسية": التراجع، الأنماط، الخط، الفقرة. */
+function HomeTab({ s, enabled, run, prefs, compact }: TabProps & { s: ToolbarState | null; prefs: RibbonPrefs }) {
+  const off = !enabled
+  const icon = 16
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        title="نمط الفقرة"
-        aria-label={`نمط الفقرة: ${current.label}`}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        disabled={disabled}
-        onMouseDown={(e) => {
-          e.preventDefault()
-          if (!disabled && e.button === 0) setOpen((v) => !v)
-        }}
-        onClick={(e) => {
-          if (e.detail === 0 && !disabled) setOpen((v) => !v)
-        }}
-        className={cn(
-          'flex h-8 items-center justify-between gap-2 rounded-sm border border-border-default bg-bg-surface px-2.5 text-[13px] text-text-primary transition-colors',
-          'hover:border-brand-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40',
-          'disabled:pointer-events-none disabled:opacity-35',
-          compact ? 'w-24' : 'w-32',
-        )}
-      >
-        <span className="truncate">{current.label}</span>
-        <ChevronDown
-          size={14}
-          className={cn('shrink-0 text-text-muted transition-transform', isOpen && 'rotate-180')}
+    <>
+      <RibbonGroup title="تراجع" compact={compact}>
+        <ToolRow>
+          <ToolButton label="تراجع" shortcut="Ctrl+Z" disabled={off || !s?.canUndo} onRun={() => run((c) => c.undo())}>
+            <Undo2 size={icon} />
+          </ToolButton>
+        </ToolRow>
+        <ToolRow>
+          <ToolButton label="إعادة" shortcut="Ctrl+Y" disabled={off || !s?.canRedo} onRun={() => run((c) => c.redo())}>
+            <Redo2 size={icon} />
+          </ToolButton>
+        </ToolRow>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+
+      <RibbonGroup title="الأنماط" compact={compact}>
+        <BlockStyleMenu
+          value={s?.block ?? 'paragraph'}
+          disabled={off}
+          compact={compact}
+          onSelect={(key) => {
+            const style = BLOCK_STYLES.find((b) => b.key === key)
+            if (!style) return
+            run((c) => (style.level ? c.setHeading({ level: style.level }) : c.setParagraph()))
+          }}
         />
-      </button>
-      {isOpen && (
-        <ul
-          role="listbox"
-          aria-label="نمط الفقرة"
-          className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-md border border-border-default bg-bg-surface py-1 shadow-lg"
-        >
-          {BLOCK_STYLES.map((style) => {
-            const selected = style.key === value
-            return (
-              <li key={style.key} role="option" aria-selected={selected}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    if (e.button === 0) choose(style.key)
-                  }}
-                  onClick={(e) => {
-                    if (e.detail === 0) choose(style.key)
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-2 px-3 py-1.5 text-right text-text-primary transition-colors hover:bg-bg-elevated',
-                    selected && 'text-brand-primary',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      style.level === 1 && 'text-base font-bold',
-                      style.level === 2 && 'text-[15px] font-bold',
-                      style.level === 3 && 'text-sm font-bold',
-                      !style.level && 'text-sm',
-                    )}
-                  >
-                    {style.label}
-                  </span>
-                  {selected && <Check size={14} className="shrink-0" />}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+
+      <RibbonGroup title="الخط" compact={compact}>
+        <ToolRow>
+          <FontSizeControl
+            value={s?.fontSize ?? null}
+            disabled={off}
+            compact={compact}
+            onApply={(size) => run((c) => (size ? c.setFontSize(`${size}pt`) : c.unsetFontSize()))}
+          />
+          <ToolButton
+            label="تكبير الخط"
+            disabled={off}
+            onRun={() => run((c) => c.setFontSize(`${stepFontSize(s?.fontSize ?? null, 1)}pt`))}
+          >
+            <AArrowUp size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="تصغير الخط"
+            disabled={off}
+            onRun={() => run((c) => c.setFontSize(`${stepFontSize(s?.fontSize ?? null, -1)}pt`))}
+          >
+            <AArrowDown size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="مسح التنسيق"
+            disabled={off}
+            onRun={() => run((c) => c.unsetAllMarks().clearNodes().unsetTextAlign())}
+          >
+            <RemoveFormatting size={icon} />
+          </ToolButton>
+        </ToolRow>
+        <ToolRow>
+          <ToolButton
+            label="عريض"
+            shortcut="Ctrl+B"
+            active={s?.bold}
+            disabled={off}
+            onRun={() => run((c) => c.toggleBold())}
+          >
+            <Bold size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="مائل"
+            shortcut="Ctrl+I"
+            active={s?.italic}
+            disabled={off}
+            onRun={() => run((c) => c.toggleItalic())}
+          >
+            <Italic size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="تسطير"
+            shortcut="Ctrl+U"
+            active={s?.underline}
+            disabled={off}
+            onRun={() => run((c) => c.toggleUnderline())}
+          >
+            <Underline size={icon} />
+          </ToolButton>
+          <span className="mx-0.5 h-5 w-px bg-border-default" aria-hidden />
+          <ColorSplitButton
+            kind="text"
+            label="لون الخط"
+            icon={<Baseline size={15} />}
+            lastColor={prefs.textColor}
+            recent={prefs.recent}
+            disabled={off}
+            onApply={(color) => {
+              if (color) prefs.rememberColor('text', color)
+              run((c) => (color ? c.setColor(color) : c.unsetColor()))
+            }}
+          />
+          <ColorSplitButton
+            kind="highlight"
+            label="لون تمييز النص"
+            icon={<Highlighter size={15} />}
+            lastColor={prefs.highlightColor}
+            recent={prefs.recent}
+            disabled={off}
+            onApply={(color) => {
+              if (color) prefs.rememberColor('highlight', color)
+              run((c) => (color ? c.setHighlight({ color }) : c.unsetHighlight()))
+            }}
+          />
+        </ToolRow>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+
+      <RibbonGroup title="الفقرة" compact={compact}>
+        <ToolRow>
+          <ToolButton
+            label="قائمة مرقمة"
+            active={s?.ordered}
+            disabled={off}
+            onRun={() => run((c) => c.toggleOrderedList())}
+          >
+            <ListOrdered size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="قائمة نقطية"
+            active={s?.bullet}
+            disabled={off}
+            onRun={() => run((c) => c.toggleBulletList())}
+          >
+            <List size={icon} />
+          </ToolButton>
+        </ToolRow>
+        <ToolRow>
+          <ToolButton
+            label="محاذاة لليمين"
+            active={s?.align === 'right' || (!!s && !s.align)}
+            disabled={off}
+            onRun={() => run((c) => c.setTextAlign('right'))}
+          >
+            <AlignRight size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="توسيط"
+            active={s?.align === 'center'}
+            disabled={off}
+            onRun={() => run((c) => c.setTextAlign('center'))}
+          >
+            <AlignCenter size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="محاذاة لليسار"
+            active={s?.align === 'left'}
+            disabled={off}
+            onRun={() => run((c) => c.setTextAlign('left'))}
+          >
+            <AlignLeft size={icon} />
+          </ToolButton>
+          <ToolButton
+            label="ضبط (محاذاة من الطرفين)"
+            active={s?.align === 'justify'}
+            disabled={off}
+            onRun={() => run((c) => c.setTextAlign('justify'))}
+          >
+            <TextAlignJustify size={icon} />
+          </ToolButton>
+        </ToolRow>
+      </RibbonGroup>
+    </>
+  )
+}
+
+/** تبويب "إدراج": الجداول والفواصل. */
+function InsertTab({ enabled, run, compact }: TabProps) {
+  return (
+    <>
+      <RibbonGroup title="الجداول" compact={compact}>
+        <TableGridPicker
+          disabled={!enabled}
+          compact={compact}
+          onInsert={(rows, cols) => run((c) => c.insertTable({ rows, cols, withHeaderRow: true }))}
+        />
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+      <RibbonGroup title="فواصل" compact={compact}>
+        <BigButton
+          label="سطر جديد"
+          ariaLabel="سطر جديد"
+          title="سطر جديد داخل نفس الفقرة (Shift+Enter)"
+          icon={<CornerDownLeft size={compact ? 16 : 22} />}
+          disabled={!enabled}
+          onRun={() => run((c) => c.setHardBreak())}
+        />
+      </RibbonGroup>
+    </>
+  )
+}
+
+/** زر بأيقونة واسم (لتبويب الجدول — الأسماء أوضح من الأيقونات وحدها هنا). */
+function LabeledTool({
+  label,
+  icon,
+  disabled,
+  tone,
+  active,
+  onRun,
+  compact,
+}: {
+  label: string
+  icon: ReactNode
+  disabled?: boolean
+  tone?: 'danger'
+  active?: boolean
+  onRun: () => void
+  compact?: boolean
+}) {
+  return (
+    <ToolButton label={label} disabled={disabled} tone={tone} active={active} onRun={onRun} className="gap-1.5 px-2">
+      {icon}
+      {!compact && <span className="whitespace-nowrap text-xs">{label}</span>}
+    </ToolButton>
+  )
+}
+
+/** تبويب "جدول" (سياقي): الصفوف والأعمدة، الحذف، الدمج، صف العناوين. */
+function TableTab({ s, run, compact }: Omit<TabProps, 'enabled'> & { s: ToolbarState }) {
+  const icon = 15
+  return (
+    <>
+      <RibbonGroup title="الصفوف والأعمدة" compact={compact}>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="صف فوق"
+            icon={<BetweenHorizontalStart size={icon} />}
+            onRun={() => run((c) => c.addRowBefore())}
+          />
+          <LabeledTool
+            compact={compact}
+            label="صف تحت"
+            icon={<BetweenHorizontalEnd size={icon} />}
+            onRun={() => run((c) => c.addRowAfter())}
+          />
+        </ToolRow>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="عمود يمين"
+            icon={<BetweenVerticalStart size={icon} />}
+            onRun={() => run((c) => c.addColumnBefore())}
+          />
+          <LabeledTool
+            compact={compact}
+            label="عمود يسار"
+            icon={<BetweenVerticalEnd size={icon} />}
+            onRun={() => run((c) => c.addColumnAfter())}
+          />
+        </ToolRow>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+      <RibbonGroup title="حذف" compact={compact}>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="حذف الصف"
+            icon={<Rows3 size={icon} />}
+            onRun={() => run((c) => c.deleteRow())}
+          />
+          <LabeledTool
+            compact={compact}
+            label="حذف العمود"
+            icon={<Columns3 size={icon} />}
+            onRun={() => run((c) => c.deleteColumn())}
+          />
+        </ToolRow>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="حذف الجدول"
+            tone="danger"
+            icon={<Trash2 size={icon} />}
+            onRun={() => run((c) => c.deleteTable())}
+          />
+        </ToolRow>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+      <RibbonGroup title="دمج" compact={compact}>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="دمج الخلايا"
+            icon={<TableCellsMerge size={icon} />}
+            disabled={!s.canMerge}
+            onRun={() => run((c) => c.mergeCells())}
+          />
+        </ToolRow>
+        <ToolRow>
+          <LabeledTool
+            compact={compact}
+            label="تقسيم الخلية"
+            icon={<TableCellsSplit size={icon} />}
+            disabled={!s.canSplit}
+            onRun={() => run((c) => c.splitCell())}
+          />
+        </ToolRow>
+      </RibbonGroup>
+      <GroupDivider compact={compact} />
+      <RibbonGroup title="خيارات" compact={compact}>
+        <LabeledTool
+          compact={compact}
+          label="صف العناوين"
+          icon={<PanelTop size={icon} />}
+          onRun={() => run((c) => c.toggleHeaderRow())}
+        />
+      </RibbonGroup>
+    </>
   )
 }

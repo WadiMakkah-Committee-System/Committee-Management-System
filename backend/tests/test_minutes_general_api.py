@@ -259,6 +259,29 @@ async def test_single_section_save_rules(client: AsyncClient, auth_headers, role
     assert (await _patch(client, ctx, saved, headers=ctx["outsider_headers"])).status_code == 403
 
 
+async def test_section_save_keeps_font_size_color_and_highlight(
+    client: AsyncClient, auth_headers, roles_by_name, super_admin_user
+) -> None:
+    """حجم الخط واللون والتظليل تُحفظ بمحرر المحضر بعد تطبيعها (2026-11-30)."""
+    ctx = await _setup(client, auth_headers, roles_by_name)
+    minutes = await _select_general(client, ctx)
+    topic = copy.deepcopy(_topics(minutes)[0])
+    topic["data"]["decision"] = {
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": "قرار", "marks": [
+            {"type": "textStyle", "attrs": {"color": "rgb(192, 0, 0)", "fontSize": "16pt", "fontFamily": "Arial"}},
+            {"type": "highlight", "attrs": {"color": "#FF0"}},
+        ]}]}],
+    }
+    ok = await _patch(client, ctx, topic)
+    assert ok.status_code == 200, ok.text
+    saved = next(s for s in ok.json()["sections"] if s["id"] == topic["id"])
+    assert saved["data"]["decision"]["content"][0]["content"][0]["marks"] == [
+        {"type": "textStyle", "attrs": {"color": "#c00000", "fontSize": "16pt"}},
+        {"type": "highlight", "attrs": {"color": "#ffff00"}},
+    ]
+
+
 async def test_full_save_tombstones_deleted_topic(client: AsyncClient, auth_headers, roles_by_name, super_admin_user) -> None:
     ctx = await _setup(client, auth_headers, roles_by_name)
     minutes = await _select_general(client, ctx)

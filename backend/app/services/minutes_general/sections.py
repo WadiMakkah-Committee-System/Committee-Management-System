@@ -596,7 +596,7 @@ def _clean_value(spec: _KindSpec, name: str, value: Any) -> Any:
         return value
     if name in spec.docs:
         try:
-            return validate_editor_doc(value)
+            return validate_editor_doc(value, allow_styles=True)
         except EditorContentError as exc:
             raise SectionsValidationError(str(exc)) from exc
     return _clean_text(value, name)

@@ -662,6 +662,14 @@ h1 {
   pointer-events: none;
 }
 
+/* التظليل (highlight): بلون المستخدم، والنص يحتفظ بلونه (لا أسود المتصفح الافتراضي). */
+.minutes-paper .minutes-rich-content mark {
+  background-color: #ffff00;
+  color: inherit;
+  border-radius: 2px;
+  padding-inline: 1px;
+}
+
 /* النص الإرشادي الرمادي (يختفي عند الكتابة). */
 .minutes-paper .minutes-rich-content p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

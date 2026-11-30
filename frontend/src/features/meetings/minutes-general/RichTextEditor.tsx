@@ -3,6 +3,8 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
+import { Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
+import Highlight from '@tiptap/extension-highlight'
 import { Placeholder } from '@tiptap/extensions'
 import { cn } from '@/lib/utils'
 import { useActiveEditor } from './activeEditorContext'
@@ -15,8 +17,9 @@ import type { EditorDoc } from './types'
  *
  * المسموح فقط (يطابق القائمة البيضاء بالخادم — minutes_general/editor_content.py):
  * فقرات، عناوين 1–3، قوائم مرقمة ونقطية، جداول (إضافة/حذف صفوف وأعمدة، دمج
- * وتقسيم خلايا، صف عناوين)، عريض/مائل/تسطير، ومحاذاة. أي عنصر آخر (روابط،
- * اقتباس، كود...) معطّل حتى لا يدخل بالنسخ واللصق فيرفضه الخادم.
+ * وتقسيم خلايا، صف عناوين)، عريض/مائل/تسطير، ومحاذاة، وحجم الخط ولونه
+ * والتظليل (2026-11-30 — الخادم يطبّع قيمها ويُسقط غير الصالح). أي عنصر آخر
+ * (روابط، اقتباس، كود...) معطّل حتى لا يدخل بالنسخ واللصق فيرفضه الخادم.
  *
  * المدخلات:
  * - value: مستند المحرر (JSON) أو null للفارغ.
@@ -49,6 +52,11 @@ const EXTENSIONS = [
   TableRow,
   TableHeader,
   TableCell,
+  // حجم الخط ولونه (textStyle) والتظليل بأي لون (highlight) — شريط المحضر.
+  TextStyle,
+  Color,
+  FontSize,
+  Highlight.configure({ multicolor: true }),
 ]
 
 interface RichTextEditorProps {

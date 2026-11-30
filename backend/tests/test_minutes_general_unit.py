@@ -21,7 +21,15 @@ from app.services import user_signature_service
 from app.services.minutes_general import formatting as F
 from app.services.minutes_general import sections as S
 from app.services.minutes_general.editor_content import EditorContentError, validate_editor_doc
-from app.services.minutes_general.pdf import GeneralMinutesPdfData, build_general_minutes_pdf
+from app.services.minutes_general.pdf import (
+    BODY_LEADING,
+    BODY_SIZE,
+    GeneralMinutesPdfData,
+    RichParagraph,
+    Seg,
+    _inline_segs,
+    build_general_minutes_pdf,
+)
 
 
 def _snap(**overrides) -> S.MeetingSnapshot:
@@ -304,6 +312,75 @@ def test_editor_content_whitelist() -> None:
             validate_editor_doc(bad)
 
 
+def _styled(*marks: dict) -> dict:
+    """مستند فيه كلمة واحدة بالتنسيقات المعطاة."""
+    return {"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "نص", "marks": list(marks)},
+    ]}]}
+
+
+def _marks_of(doc: dict | None) -> list[dict] | None:
+    return doc["content"][0]["content"][0].get("marks") if doc else None
+
+
+def test_editor_styles_are_normalized_for_minutes() -> None:
+    """حجم الخط واللون والتظليل (المحاضر): تُطبَّع لصيغة واحدة، أي لون مقبول."""
+    clean = validate_editor_doc(
+        _styled(
+            {"type": "bold"},
+            {"type": "textStyle", "attrs": {"color": "#C0392B", "fontSize": "14pt", "fontFamily": "Arial", "x": 1}},
+            {"type": "highlight", "attrs": {"color": "rgb(255, 242, 0)"}},
+        ),
+        allow_styles=True,
+    )
+    assert _marks_of(clean) == [
+        {"type": "bold"},
+        {"type": "textStyle", "attrs": {"color": "#c0392b", "fontSize": "14pt"}},
+        {"type": "highlight", "attrs": {"color": "#fff200"}},
+    ]
+    # صيغ اللصق من وورد/المتصفح: ‎#rgb، rgba بشفافية كاملة، بكسل يتحول لنقاط.
+    clean = validate_editor_doc(
+        _styled({"type": "textStyle", "attrs": {"color": "#0f0", "fontSize": "24px"}}), allow_styles=True
+    )
+    assert _marks_of(clean) == [{"type": "textStyle", "attrs": {"color": "#00ff00", "fontSize": "18pt"}}]
+    clean = validate_editor_doc(
+        _styled({"type": "textStyle", "attrs": {"color": "rgba(1, 2, 3, 1)", "fontSize": "10.6pt"}}), allow_styles=True
+    )
+    assert _marks_of(clean) == [{"type": "textStyle", "attrs": {"color": "#010203", "fontSize": "10.5pt"}}]
+
+
+def test_editor_invalid_style_values_are_dropped_not_saved() -> None:
+    """القيم غير الصالحة تُسقط بهدوء (لا نص حر في الخصائص، ولا رفض للحفظ عند اللصق)."""
+    for attrs in (
+        {"color": "red", "fontSize": "huge"},
+        {"color": "url(javascript:alert(1))", "fontSize": "14em"},
+        {"color": "rgb(300, 0, 0)", "fontSize": "200pt"},
+        {"color": "rgba(0, 0, 0, 0.5)", "fontSize": "2pt"},
+        {"color": None, "fontSize": None},
+    ):
+        clean = validate_editor_doc(_styled({"type": "textStyle", "attrs": attrs}), allow_styles=True)
+        assert _marks_of(clean) is None, attrs
+    # تظليل بلون غير صالح يبقى تظليلًا افتراضيًا (أصفر).
+    clean = validate_editor_doc(_styled({"type": "highlight", "attrs": {"color": "yellow"}}), allow_styles=True)
+    assert _marks_of(clean) == [{"type": "highlight"}]
+    # تنسيق واحد من كل نوع (الأول).
+    clean = validate_editor_doc(
+        _styled(
+            {"type": "textStyle", "attrs": {"color": "#111111"}},
+            {"type": "textStyle", "attrs": {"color": "#222222"}},
+        ),
+        allow_styles=True,
+    )
+    assert _marks_of(clean) == [{"type": "textStyle", "attrs": {"color": "#111111"}}]
+
+
+def test_editor_styles_rejected_outside_minutes() -> None:
+    """رسائل التذاكر (allow_styles=False افتراضيًا) ترفض الحجم واللون والتظليل كما كانت."""
+    for mark in ({"type": "textStyle", "attrs": {"color": "#000000"}}, {"type": "highlight"}):
+        with pytest.raises(EditorContentError):
+            validate_editor_doc(_styled(mark))
+
+
 # ============================== التوقيع المحفوظ (تحقق) ==============================
 
 
@@ -347,3 +424,62 @@ def test_pdf_builds_with_signature_page() -> None:
     reader = PdfReader(io.BytesIO(pdf))
     assert pdf.startswith(b"%PDF")
     assert len(reader.pages) >= 2  # التوقيعات بصفحة مستقلة
+
+
+def test_pdf_reads_font_size_color_and_highlight_from_marks() -> None:
+    """المقاطع تأخذ اللون والتظليل والحجم من التنسيقات (التظليل بلا لون = أصفر)."""
+    node = {"type": "paragraph", "content": [
+        {"type": "text", "text": "أحمر كبير", "marks": [
+            {"type": "bold"}, {"type": "textStyle", "attrs": {"color": "#c0392b", "fontSize": "20pt"}},
+        ]},
+        {"type": "text", "text": " مظلل", "marks": [{"type": "highlight"}]},
+        {"type": "text", "text": " عادي"},
+    ]}
+    segs = _inline_segs(node)
+    assert segs[0] == Seg("أحمر كبير", bold=True, color="#c0392b", size=20.0)
+    assert segs[1] == Seg(" مظلل", highlight="#ffff00")
+    assert segs[2] == Seg(" عادي")
+
+
+def test_pdf_line_grows_with_bigger_font_and_splits_by_real_height() -> None:
+    """السطر فيه خط أكبر يرتفع (لا تداخل)، والتقسيم بين الصفحات بالارتفاع الفعلي."""
+    plain = RichParagraph([Seg("نص عادي")])
+    _, plain_height = plain.wrap(400, 1000)
+    big = RichParagraph([Seg("نص "), Seg("كبير", size=BODY_SIZE * 2)])
+    _, big_height = big.wrap(400, 1000)
+    assert plain_height == BODY_LEADING
+    assert big_height == BODY_LEADING * 2
+
+    lines = RichParagraph([Seg("أ\n"), Seg("كبير\n", size=BODY_SIZE * 2), Seg("ب")])
+    lines.wrap(400, 1000)
+    # مساحة سطرين عاديين فقط: يدخل السطر الأول، والكبير (ارتفاعه سطران) ينتقل للصفحة التالية.
+    head, tail = lines.split(400, BODY_LEADING * 2)
+    assert "".join(s.text for s in head.segs).strip() == "أ"
+    assert "كبير" in "".join(s.text for s in tail.segs)
+
+
+def test_pdf_builds_with_styled_content() -> None:
+    """محضر فيه ألوان وتظليل وأحجام (وبعناوين وجداول) يُبنى بلا أخطاء، والألوان بالملف."""
+    sections = S.sync_sections(None, _snap(end_time=datetime(2025, 1, 16, 15, 0, tzinfo=UTC)))
+    topic = _topics(sections)[0]
+    styled = {"type": "text", "text": "قرار مهم", "marks": [
+        {"type": "underline"},
+        {"type": "textStyle", "attrs": {"color": "#c0392b", "fontSize": "24pt"}},
+        {"type": "highlight", "attrs": {"color": "#00ff00"}},
+    ]}
+    topic["data"]["background"] = validate_editor_doc({
+        "type": "doc",
+        "content": [
+            {"type": "heading", "attrs": {"level": 1}, "content": [styled]},
+            {"type": "paragraph", "content": [styled, {"type": "text", "text": " ثم نص عادي طويل " * 20}]},
+            {"type": "table", "content": [{"type": "tableRow", "content": [
+                {"type": "tableHeader", "content": [{"type": "paragraph", "content": [styled]}]},
+            ]}]},
+        ],
+    }, allow_styles=True)
+    pdf = build_general_minutes_pdf(GeneralMinutesPdfData(document_title="محضر", sections=sections, signatures={}))
+    reader = PdfReader(io.BytesIO(pdf))
+    streams = b"".join(page.get_contents().get_data() for page in reader.pages if page.get_contents() is not None)
+    assert b".752941 .223529 .168627 rg" in streams  # لون الخط #c0392b
+    assert b"0 1 0 rg" in streams  # التظليل #00ff00
+
