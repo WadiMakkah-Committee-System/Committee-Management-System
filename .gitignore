@@ -45,3 +45,6 @@ tmp/
 # النشر التلقائي (deploy/deploy.sh) — حالة محلية على السيرفر
 .deployed-sha
 .deploy.lock
+
+# ملفات Redis المحلية (redis-server يكتبها بالمجلد اللي يشتغل منه)
+dump.rdb

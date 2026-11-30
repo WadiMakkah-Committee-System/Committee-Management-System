@@ -30,6 +30,7 @@ function Tile({
   muted,
   speaking,
   large,
+  largeFit = 'cover',
   screen,
   onClick,
   reactions,
@@ -40,6 +41,8 @@ function Tile({
   muted: boolean
   speaking: boolean
   large: boolean
+  /** طريقة ملء الفيديو الكبير (تحسبها المساحة حسب شكلها — راجعي AgoraMeetingStage). */
+  largeFit?: 'cover' | 'contain'
   screen?: boolean
   onClick: () => void
   reactions: LiveReaction[]
@@ -51,11 +54,18 @@ function Tile({
       className={cn(
         'relative shrink-0 overflow-hidden rounded-lg bg-[#1b2338] text-right transition-all duration-300',
         speaking ? 'ring-2 ring-status-success-main' : 'ring-1 ring-white/10',
-        large ? 'w-full flex-1' : 'aspect-video w-36 sm:w-44',
+        // المصغّرات: صف تحت بالشاشات الضيقة، وعمود يمين الفيديو من md وفوق (عرض العمود كامل).
+        large ? 'h-full w-full flex-1' : 'aspect-video w-36 sm:w-44 md:w-full',
       )}
     >
       {track ? (
-        <AgoraVideoView track={track} mirror={mirror && !screen} fit={large || screen ? 'contain' : 'cover'} />
+        // الكاميرا تعبّي المساحة كاملة (cover — يُقص جزء بسيط من الأطراف بدل أشرطة سوداء)،
+        // ومشاركة الشاشة تبقى contain عشان ما ينقص شي من المستند المعروض.
+        <AgoraVideoView
+          track={track}
+          mirror={mirror && !screen}
+          fit={screen ? 'contain' : large ? largeFit : 'cover'}
+        />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center text-white/30">
           <Users size={large ? 40 : 20} />
@@ -120,6 +130,9 @@ export function RecordingBadge({ state }: { state: LiveRecordingState }) {
   )
 }
 
+/** أقل نسبة عرض/طول للمساحة الكبيرة عشان الفيديو يعبّيها (cover) بدون قص مزعج. */
+const MIN_COVER_ASPECT = 1.2
+
 /**
  * الهدف (الرجوع لـAgora — قرار لاما 2026-11-04):
  * المساحة الرئيسية بغرفة الاجتماع: فيديو كل الأعضاء داخل المنصة.
@@ -127,8 +140,15 @@ export function RecordingBadge({ state }: { state: LiveRecordingState }) {
  * - المعروض كبير يُطلب بالدقة العالية والمصغّرات بالمنخفضة (call.setFeatured).
  * - الحالات: جاري الاتصال، داخل، غادرت/انقطع (إعادة الانضمام).
  *
+ * تعديل 2026-11-30 (طلب: الفيديو يعبّي الشاشة + الأعضاء على اليمين):
+ * - الفيديو الكبير يعبّي مساحته كاملة (cover) بدل أشرطة سوداء على الجانبين.
+ * - المصغّرات صارت عمودًا على يمين الفيديو (من md وفوق) بدل صف تحته — يعطي
+ *   الفيديو الكبير الطول كامل. بالشاشات الضيقة يرجع صفًا تحت.
+ * - presentation (اختياري): ملف معروض للحضور (PresentationStage) ⇒ ياخذ المساحة
+ *   الكبيرة، وكل الفيديوهات (بما فيها المثبّت) تنتقل لعمود اليمين.
+ *
  * المدخلات: call (useAgoraCall)، localName، selfUserId، reactions/screenSharerIds/
- * recordingState (من القناة اللحظية).
+ * recordingState (من القناة اللحظية)، presentation (عنصر العرض أو null).
  */
 export function AgoraMeetingStage({
   call,
@@ -137,6 +157,7 @@ export function AgoraMeetingStage({
   reactions,
   screenSharerIds,
   recordingState,
+  presentation = null,
 }: {
   call: AgoraCall
   localName: string
@@ -144,8 +165,25 @@ export function AgoraMeetingStage({
   reactions: LiveReaction[]
   screenSharerIds: Set<string>
   recordingState: LiveRecordingState
+  presentation?: React.ReactNode
 }) {
   const [pinnedKey, setPinnedKey] = useState<string>('local')
+
+  // شكل المساحة الكبيرة: عريضة ⇒ الفيديو يعبّيها (cover). ضيقة/طولية (لوحتين مفتوحتين
+  // بشاشة صغيرة) ⇒ contain، لأن cover هناك يقص نص الصورة ويقطع الوجوه.
+  const mainRef = useRef<HTMLDivElement | null>(null)
+  const [largeFit, setLargeFit] = useState<'cover' | 'contain'>('cover')
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setLargeFit(width / height >= MIN_COVER_ASPECT ? 'cover' : 'contain')
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+    // call.phase: المساحة ما تنرسم إلا بعد الاتصال — نعيد الربط لما تظهر.
+  }, [call.phase])
 
   // مشاركة شاشة من عضو ثاني تتصدّر تلقائيًا؛ وإلا المثبّت (أو أنا).
   const remoteSharer = call.participants.find((p) => screenSharerIds.has(p.userId) && p.video)
@@ -208,6 +246,7 @@ export function AgoraMeetingStage({
           muted={call.micMuted}
           speaking={call.localSpeaking}
           large={large}
+          largeFit={largeFit}
           onClick={() => setPinnedKey('local')}
           reactions={reactionsOf(selfUserId)}
         />
@@ -224,6 +263,7 @@ export function AgoraMeetingStage({
           muted={!p.hasAudio}
           speaking={p.speaking}
           large={large}
+          largeFit={largeFit}
           onClick={() => setPinnedKey(p.userId)}
           reactions={reactionsOf(p.userId)}
         />
@@ -231,11 +271,20 @@ export function AgoraMeetingStage({
     })),
   ]
 
+  // ملف معروض ⇒ كل الفيديوهات بالعمود؛ وإلا المثبّت كبير والبقية بالعمود.
+  const stripTiles = presentation ? tiles : tiles.filter((t) => t.key !== featuredKey)
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="relative flex min-h-0 flex-1">
-        {tiles.find((t) => t.key === featuredKey)!.node(true)}
-        <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
+      {stripTiles.length > 0 && (
+        // order-first + اتجاه الصفحة RTL ⇒ العمود على يمين الفيديو الكبير.
+        <div className="order-last flex shrink-0 gap-2 overflow-x-auto pb-1 md:order-first md:w-44 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:pb-0 xl:w-52">
+          {stripTiles.map((t) => t.node(false))}
+        </div>
+      )}
+      <div ref={mainRef} className="relative flex min-h-0 min-w-0 flex-1">
+        {presentation ?? tiles.find((t) => t.key === featuredKey)!.node(true)}
+        <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5">
           <span className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white">
             <Users size={11} />
             {call.participants.length + 1} في الاجتماع
@@ -252,11 +301,6 @@ export function AgoraMeetingStage({
           ))}
         </div>
       </div>
-      {tiles.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {tiles.filter((t) => t.key !== featuredKey).map((t) => t.node(false))}
-        </div>
-      )}
     </div>
   )
 }

@@ -100,6 +100,46 @@ export interface RemoteCaptionLine {
   at: number
 }
 
+/**
+ * الملف المعروض للحضور الآن ("عرض للحضور" 2026-11-30) — الحالة من الخادم (Redis)،
+ * فاللي يدخل متأخر يستلمها بـroom.state. page = الصفحة اللي يشوفها الكل.
+ */
+export interface LivePresentation {
+  documentId: string
+  fileName: string
+  kind: 'pdf' | 'image' | 'office'
+  agendaItemId: string | null
+  page: number
+  presenterId: string
+  presenterName: string
+}
+
+interface PresentationPayload {
+  document_id: string
+  file_name: string
+  kind: 'pdf' | 'image' | 'office'
+  agenda_item_id?: string | null
+  page: number
+  presenter_id: string
+  presenter_name: string
+  /** رقم آخر تقليب (من جهاز العارض) — راجعي setPresentationPage. */
+  seq?: number | null
+}
+
+/** تحويل حالة العرض من صيغة الخادم (snake_case) لصيغة الواجهة؛ null = ما فيه عرض. */
+function toPresentation(p: PresentationPayload | null | undefined): LivePresentation | null {
+  if (!p) return null
+  return {
+    documentId: p.document_id,
+    fileName: p.file_name,
+    kind: p.kind,
+    agendaItemId: p.agenda_item_id ?? null,
+    page: p.page,
+    presenterId: p.presenter_id,
+    presenterName: p.presenter_name,
+  }
+}
+
 /** نوع التفاعل (👍 ❤️ 😂 😮 👏). */
 export type ReactionType = 'like' | 'heart' | 'laugh' | 'surprised' | 'applause'
 
@@ -148,6 +188,15 @@ export function useMeetingRealtime(meetingId: string | undefined) {
   const [remoteCaptions, setRemoteCaptions] = useState<RemoteCaptionLine[]>([])
   const [reactions, setReactions] = useState<LiveReaction[]>([])
   const [screenSharerIds, setScreenSharerIds] = useState<Set<string>>(new Set())
+  const [presentation, setPresentation] = useState<LivePresentation | null>(null)
+  // آخر ملف معروض — عشان سجل النشاط يقول "بدأ العرض" مرة وحدة بس (مو مع كل تقليب صفحة).
+  const presentedDocRef = useRef<string | null>(null)
+  // نسخة من العرض الحالي للقراءة داخل الدوال (الصفحة السابقة لو رفض الخادم التقليب).
+  const presentationRef = useRef<LivePresentation | null>(null)
+  const pageSeqRef = useRef(0)
+  useEffect(() => {
+    presentationRef.current = presentation
+  }, [presentation])
 
   const socketRef = useRef<Socket | null>(null)
   // نسخة state من نفس الاتصال (لوحة المحضر داخل الغرفة — 2026-11-09): تُمرَّر
@@ -203,7 +252,11 @@ export function useMeetingRealtime(meetingId: string | undefined) {
         discussing: DiscussingPayload | null
         captions?: { enabled: boolean; language: string } | null
         recording?: Parameters<typeof toRecordingState>[0]
+        presentation?: PresentationPayload | null
       }) => {
+        const current = toPresentation(payload.presentation)
+        presentedDocRef.current = current?.documentId ?? null
+        setPresentation(current)
         setCaptionsState(payload.captions ?? { enabled: false, language: 'ar-sa' })
         setRecordingState(toRecordingState(payload.recording))
         setRaisedHands(
@@ -282,6 +335,27 @@ export function useMeetingRealtime(meetingId: string | undefined) {
           })
           if (payload.value) pushActivity(`${payload.full_name} بدأ مشاركة الشاشة`)
         }
+      },
+    )
+
+    // عرض ملف للحضور: بدأ/تبدّل الملف/تقلّبت الصفحة/انتهى — كلها نفس الحدث بالحالة الكاملة.
+    socket.on(
+      'presentation.state',
+      (payload: { presentation: PresentationPayload | null; ended_by?: string | null }) => {
+        const next = toPresentation(payload.presentation)
+        // عند العارض: بث تقليب أقدم من آخر تقليب ضغطه (تقليب سريع) ما يرجّع صفحته للوراء.
+        const local = presentationRef.current
+        const seq = payload.presentation?.seq ?? null
+        if (next && local && local.documentId === next.documentId && seq !== null && seq < pageSeqRef.current) {
+          next.page = local.page
+        }
+        if (next && next.documentId !== presentedDocRef.current) {
+          pushActivity(`${next.presenterName} يعرض: ${next.fileName}`)
+        } else if (!next && presentedDocRef.current) {
+          pushActivity(payload.ended_by ? `أنهى ${payload.ended_by} العرض` : 'انتهى العرض')
+        }
+        presentedDocRef.current = next?.documentId ?? null
+        setPresentation(next)
       },
     )
 
@@ -534,6 +608,59 @@ export function useMeetingRealtime(meetingId: string | undefined) {
     socketRef.current?.emit('room.signal', { type: 'screen', value: sharing })
   }, [])
 
+  /** إرسال حدث بانتظار رد الخادم {ok, error?} — نفس نمط giveFloor/setCaptions أعلاه. */
+  const emitWithResult = useCallback(
+    async (event: string, payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> => {
+      const socket = socketRef.current
+      if (!socket || !socket.connected) return { ok: false, error: 'لا يوجد اتصال بقناة الاجتماع حاليًا.' }
+      try {
+        const ack = (await socket.timeout(8000).emitWithAck(event, payload)) as
+          | { ok: boolean; error?: string }
+          | undefined
+        return ack ?? { ok: false, error: 'لم يصل رد من الخادم — حاول مجددًا.' }
+      } catch {
+        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — حاول مجددًا.' }
+      }
+    },
+    [],
+  )
+
+  /**
+   * بدء عرض مرفق للحضور (رئيس اللجنة — الخادم يتحقق من الصلاحية والملف، ويقرأ
+   * البند المرتبط بالملف من القاعدة).
+   */
+  const startPresentation = useCallback(
+    (documentId: string) => emitWithResult('presentation.start', { document_id: documentId }),
+    [emitWithResult],
+  )
+
+  /**
+   * تقليب الصفحة (العارض): تحديث فوري عندي (التقليب يحس سريع) ثم الخادم يبثه للكل.
+   * لو رفض الخادم نرجع الصفحة السابقة.
+   */
+  const setPresentationPage = useCallback(
+    async (documentId: string, page: number) => {
+      const current = presentationRef.current
+      const previous = current && current.documentId === documentId ? current.page : null
+      setPresentation((prev) => (prev && prev.documentId === documentId ? { ...prev, page } : prev))
+      // seq متزايد: لو وصل تقليب للخادم متأخر عن اللي بعده (تقليب سريع) يتجاهله.
+      pageSeqRef.current = Math.max(Date.now(), pageSeqRef.current + 1)
+      const result = await emitWithResult('presentation.page', {
+        document_id: documentId,
+        page,
+        seq: pageSeqRef.current,
+      })
+      if (!result.ok && previous !== null) {
+        setPresentation((prev) => (prev && prev.documentId === documentId ? { ...prev, page: previous } : prev))
+      }
+      return result
+    },
+    [emitWithResult],
+  )
+
+  /** إنهاء العرض (العارض أو رئيس اللجنة) ⇒ ترجع الشاشة الكبيرة للفيديو عند الكل. */
+  const stopPresentation = useCallback(() => emitWithResult('presentation.stop', {}), [emitWithResult])
+
   /** تحديث محلي فوري لحالة التسجيل (بعد بدء/إيقاف من جهازي) قبل وصول البث. */
   const applyRecordingState = useCallback((state: LiveRecordingState) => setRecordingState(state), [])
 
@@ -547,6 +674,10 @@ export function useMeetingRealtime(meetingId: string | undefined) {
     sendReaction,
     screenSharerIds,
     announceScreenShare,
+    presentation,
+    startPresentation,
+    setPresentationPage,
+    stopPresentation,
     status,
     liveMessages,
     raisedHands,

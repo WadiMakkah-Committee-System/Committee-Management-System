@@ -38,3 +38,15 @@ class DraftNotFoundError(Exception):
 class ExtractedItemNotFoundError(Exception):
     """البند المستخرج غير موجود — تُترجَم إلى 404."""
 
+
+class AttachmentNotPresentableError(Exception):
+    """نوع المرفق ما يُعرض للحضور (المدعوم: PDF وWord وPowerPoint والصور) — تُترجَم إلى 415."""
+
+
+class PresentationUnavailableError(Exception):
+    """تحويل ملفات Office غير متاح على الخادم (LibreOffice غير مثبّت) — تُترجَم إلى 503."""
+
+
+class PresentationConversionError(Exception):
+    """الملف ما تحوّل لـPDF (معطوب/محمي بكلمة مرور/تجاوز المهلة) — تُترجَم إلى 422."""
+

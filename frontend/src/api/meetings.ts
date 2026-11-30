@@ -390,6 +390,32 @@ export async function deleteMeetingAttachment(
   await apiClient.delete(`/meetings/${meetingId}/attachments/${documentId}`)
 }
 
+/**
+ * GET /meetings/{id}/attachments/{documentId}/preview — نسخة العرض من المرفق
+ * ("عرض للحضور" 2026-11-30): PDF أو صورة كما هي، وWord/PowerPoint بعد تحويلها
+ * لـPDF بالخادم (أول مرة قد تاخذ ثواني). نفس صلاحية التحميل.
+ * الأخطاء (415 نوع غير مدعوم، 503 التحويل غير متاح، 422 الملف ما تحوّل) ترجع
+ * JSON داخل Blob — نحوّلها لـJSON عشان extractErrorMessage يعرض رسالة الخادم.
+ */
+export async function fetchMeetingAttachmentPreview(meetingId: string, documentId: string): Promise<Blob> {
+  try {
+    const response = await apiClient.get(`/meetings/${meetingId}/attachments/${documentId}/preview`, {
+      responseType: 'blob',
+    })
+    return response.data as Blob
+  } catch (err) {
+    const response = (err as { response?: { data?: unknown } }).response
+    if (response?.data instanceof Blob) {
+      try {
+        response.data = JSON.parse(await response.data.text())
+      } catch {
+        /* مو JSON — تبقى الرسالة العامة */
+      }
+    }
+    throw err
+  }
+}
+
 export async function fetchMeetingAttachmentBlob(
   meetingId: string,
   documentId: string,

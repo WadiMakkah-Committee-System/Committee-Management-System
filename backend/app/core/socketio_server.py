@@ -34,6 +34,7 @@ expire_on_commit=False (راجعي db/session.py)، بالضبط نفس افتر
 القديم (current_user كان يُمرَّر لكل الحلقة من نفس التحميل الأول).
 """
 
+import asyncio
 import json
 import logging
 import uuid
@@ -88,6 +89,12 @@ def _captions_key(meeting_id: str) -> str:
     return f"meeting:{meeting_id}:captions"
 
 
+def _presentation_key(meeting_id: str) -> str:
+    """مفتاح Redis لحالة الملف المعروض للحضور (2026-11-30) — نفس مفتاح خدمة العرض
+    (meeting_service.presentation_state_key) اللي تقرأه لتسمح للحاضرين بفتح الملف المعروض."""
+    return meeting_service.presentation_state_key(meeting_id)
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -98,6 +105,7 @@ async def _room_state(meeting_id: str) -> dict[str, Any]:
     discussing: dict[str, Any] | None = None
     captions: dict[str, Any] | None = None
     recording: dict[str, Any] | None = None
+    presentation: dict[str, Any] | None = None
     try:
         raw_hands = await redis_client.hgetall(_hands_key(meeting_id))
         for user_id, value in raw_hands.items():
@@ -114,9 +122,19 @@ async def _room_state(meeting_id: str) -> dict[str, Any]:
         raw_recording = await redis_client.get(f"meeting:{meeting_id}:recording")
         if raw_recording:
             recording = json.loads(raw_recording)
+        # الملف المعروض للحضور الآن (2026-11-30) — اللي يدخل متأخر يشوفه مباشرة.
+        raw_presentation = await redis_client.get(_presentation_key(meeting_id))
+        if raw_presentation:
+            presentation = json.loads(raw_presentation)
     except Exception:  # noqa: BLE001 — حالة مساعدة فقط، ما توقف الاتصال
         logger.warning("room.state: تعذّر قراءة حالة الغرفة من Redis (meeting=%s)", meeting_id, exc_info=True)
-    return {"hands": hands, "discussing": discussing, "captions": captions, "recording": recording}
+    return {
+        "hands": hands,
+        "discussing": discussing,
+        "captions": captions,
+        "recording": recording,
+        "presentation": presentation,
+    }
 
 
 async def _user_has_other_connection(meeting_id: str, user_id: str, exclude_sid: str) -> bool:
@@ -266,6 +284,8 @@ async def disconnect(sid: str) -> None:
         await redis_client.hdel(_hands_key(meeting_id), str(user.user_id))
     except Exception:  # noqa: BLE001
         logger.warning("disconnect: تعذّر إنزال اليد من Redis", exc_info=True)
+    # العارض خرج من الاجتماع ⇒ ينتهي عرضه (ما يعلق الملف على شاشات الكل بدون أحد يقلّبه).
+    await _stop_presentation_if_presenter(meeting_id, str(user.user_id))
     await sio.emit(
         "presence.left",
         {"user_id": str(user.user_id), "full_name": user.full_name},
@@ -619,6 +639,197 @@ async def room_signal(sid: str, data: dict[str, Any] | None) -> None:
         room=_room(meeting_id),
         skip_sid=sid,
     )
+
+
+# ============================== عرض ملف للحضور ==============================
+# طلب 2026-11-30: رئيس اللجنة يختار ملف (عادةً مرفق بند) ⇒ يُعرض بالمساحة الكبيرة
+# عند كل الحاضرين، وهو يقلّب الصفحات والكل يشوف نفس الصفحة. الحالة بـRedis (مثل
+# بند المناقشة) فاللي يدخل متأخر يستلمها بـroom.state. المحتوى نفسه يجيبه كل جهاز
+# من GET /meetings/{id}/attachments/{doc}/preview (بفحص صلاحية العرض هناك).
+_PRESENTATION_MAX_PAGE = 5000
+# قفل لكل اجتماع حول قراءة/تعديل حالة العرض: تقليب سريع (صفحة 3 ثم 4) يوصل كحدثين
+# يُعالَجان بالتوازي، وبدون القفل ممكن يُحفظ الأقدم آخر شي. الخادم عملية واحدة
+# (راجعي docker-compose.prod.yml) فالقفل بالذاكرة يكفي، ومعه "seq" من العارض يرفض الأقدم.
+_presentation_locks: dict[str, asyncio.Lock] = {}
+
+
+def _presentation_lock(meeting_id: str) -> asyncio.Lock:
+    """قفل الاجتماع لتعديل حالة العرض (يُنشأ أول مرة ويبقى — كائن صغير لكل اجتماع عُرض فيه ملف)."""
+    return _presentation_locks.setdefault(meeting_id, asyncio.Lock())
+
+
+async def _read_presentation(meeting_id: str) -> dict[str, Any] | None:
+    """حالة العرض الحالية من Redis (None لو ما فيه عرض). أخطاء Redis تنتقل للمستدعي."""
+    raw = await redis_client.get(_presentation_key(meeting_id))
+    return json.loads(raw) if raw else None
+
+
+async def _require_presentation_control(user: User, meeting_id: str, state: dict[str, Any] | None) -> None:
+    """العارض نفسه يتحكم بعرضه؛ غيره لازم يملك إدارة الأجندة (يقدر ياخذ العرض أو يوقفه)."""
+    if state is not None and state.get("presenter_id") == str(user.user_id):
+        return
+    async with AsyncSessionLocal() as db:
+        await meeting_chat_service.require_agenda_manage_access(db, actor=user, meeting_id=uuid.UUID(meeting_id))
+
+
+async def _stop_presentation_if_presenter(meeting_id: str, user_id: str) -> None:
+    """ينهي العرض لو صاحبه هو اللي خرج (يُستدعى من disconnect)."""
+    try:
+        state = await _read_presentation(meeting_id)
+        if state is None or state.get("presenter_id") != user_id:
+            return
+        await redis_client.delete(_presentation_key(meeting_id))
+    except Exception:  # noqa: BLE001
+        logger.warning("disconnect: تعذّر إنهاء عرض الملف بـRedis", exc_info=True)
+        return
+    await sio.emit("presentation.state", {"presentation": None, "ended_by": None}, room=_room(meeting_id))
+
+
+@sio.on("presentation.start")
+async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
+    """
+    الهدف: بدء عرض مرفق للحضور (أو تبديل الملف المعروض).
+
+    المدخلات: {document_id} — المرفق لازم يكون ضمن هذا الاجتماع وقابل للعرض
+    (PDF/Word/PowerPoint/صورة). البند المرتبط يُقرأ من القاعدة (أي agenda_item_id
+    يرسله العميل يُتجاهل).
+
+    الصلاحية: إدارة الأجندة (رئيس اللجنة أو meetings.agenda.item.update عامة) —
+    نفس من يبدأ مناقشة البند، لأن العرض ياخذ الشاشة الكبيرة عند الكل.
+
+    التأثير الجانبي: يحفظ الحالة بـRedis ويبث "presentation.state" للغرفة.
+    المخرجات: {ok, error?} (ack للمرسل).
+    """
+    resolved = await _session_user_and_room(sid)
+    if resolved is None:
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+    user, meeting_id = resolved
+    payload = data or {}
+    try:
+        document_id = uuid.UUID(str(payload.get("document_id") or ""))
+    except ValueError:
+        return {"ok": False, "error": "حدد الملف المراد عرضه."}
+    try:
+        async with AsyncSessionLocal() as db:
+            await meeting_chat_service.require_agenda_manage_access(db, actor=user, meeting_id=uuid.UUID(meeting_id))
+            document, agenda_item_id = await meeting_service.get_presentable_attachment(
+                db, meeting_id=uuid.UUID(meeting_id), document_id=document_id
+            )
+    except (MeetingChatForbiddenError, MeetingChatNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}
+    except (meeting_service.AttachmentNotFoundError, meeting_service.AttachmentNotPresentableError) as exc:
+        return {"ok": False, "error": str(exc)}
+    except Exception:
+        logger.exception("presentation.start: فشل غير متوقع — meeting_id=%s", meeting_id)
+        return {"ok": False, "error": "تعذر بدء العرض بسبب خطأ بالخادم — حاولي مجددًا."}
+    state = {
+        "document_id": str(document.document_id),
+        "file_name": document.file_name,
+        "mime_type": document.mime_type,
+        "kind": meeting_service.presentable_kind(document.file_name, document.mime_type),
+        "agenda_item_id": str(agenda_item_id) if agenda_item_id else None,
+        "page": 1,
+        "presenter_id": str(user.user_id),
+        "presenter_name": user.full_name,
+        "started_at": _now_iso(),
+    }
+    async with _presentation_lock(meeting_id):
+        try:
+            await redis_client.set(
+                _presentation_key(meeting_id), json.dumps(state, ensure_ascii=False), ex=_ROOM_STATE_TTL
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("presentation.start: تعذّر حفظ الحالة بـRedis", exc_info=True)
+        await sio.emit("presentation.state", {"presentation": state}, room=_room(meeting_id))
+    return {"ok": True}
+
+
+@sio.on("presentation.page")
+async def presentation_page(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
+    """
+    الهدف: تقليب صفحة الملف المعروض ⇒ كل الحضور ينتقلون لنفس الصفحة.
+
+    المدخلات: {document_id, page, seq?} — document_id يمنع تطبيق صفحة قديمة على ملف
+    تبدّل للتو. page بين 1 و5000 (الواجهة تقيّده بعدد صفحات الملف). seq (اختياري):
+    رقم متزايد من جهاز العارض — تقليب وصل متأخر عن اللي بعده يُتجاهل (ok بدون بث).
+
+    الصلاحية: العارض نفسه، أو من يملك إدارة الأجندة.
+    """
+    resolved = await _session_user_and_room(sid)
+    if resolved is None:
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+    user, meeting_id = resolved
+    payload = data or {}
+    try:
+        page = int(payload.get("page"))
+        seq = int(payload["seq"]) if payload.get("seq") is not None else None
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "رقم الصفحة غير صالح."}
+    if not 1 <= page <= _PRESENTATION_MAX_PAGE:
+        return {"ok": False, "error": "رقم الصفحة غير صالح."}
+    async with _presentation_lock(meeting_id):
+        try:
+            state = await _read_presentation(meeting_id)
+        except Exception:  # noqa: BLE001
+            logger.warning("presentation.page: تعذّر قراءة الحالة من Redis", exc_info=True)
+            return {"ok": False, "error": "تعذر تغيير الصفحة — حاولي مجددًا."}
+        if state is None or state.get("document_id") != str(payload.get("document_id") or ""):
+            return {"ok": False, "error": "انتهى هذا العرض."}
+        try:
+            await _require_presentation_control(user, meeting_id, state)
+        except (MeetingChatForbiddenError, MeetingChatNotFoundError) as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception:
+            logger.exception("presentation: فشل غير متوقع بفحص الصلاحية — meeting_id=%s", meeting_id)
+            return {"ok": False, "error": "تعذر تنفيذ الطلب بسبب خطأ بالخادم — حاولي مجددًا."}
+        if seq is not None and seq <= int(state.get("seq") or 0):
+            return {"ok": True}  # تقليب أقدم من الحالي — وصل متأخر.
+        state["page"] = page
+        if seq is not None:
+            state["seq"] = seq
+        try:
+            await redis_client.set(
+                _presentation_key(meeting_id), json.dumps(state, ensure_ascii=False), ex=_ROOM_STATE_TTL
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("presentation.page: تعذّر حفظ الصفحة بـRedis", exc_info=True)
+        await sio.emit("presentation.state", {"presentation": state}, room=_room(meeting_id))
+    return {"ok": True}
+
+
+@sio.on("presentation.stop")
+async def presentation_stop(sid: str, _data: dict[str, Any] | None = None) -> dict[str, Any]:
+    """
+    الهدف: إنهاء العرض ⇒ ترجع الشاشة الكبيرة للفيديو عند الكل.
+    الصلاحية: العارض نفسه، أو من يملك إدارة الأجندة.
+    """
+    resolved = await _session_user_and_room(sid)
+    if resolved is None:
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+    user, meeting_id = resolved
+    try:
+        state = await _read_presentation(meeting_id)
+    except Exception:  # noqa: BLE001
+        logger.warning("presentation.stop: تعذّر قراءة الحالة من Redis", exc_info=True)
+        state = None
+    if state is None:
+        return {"ok": True}
+    try:
+        await _require_presentation_control(user, meeting_id, state)
+    except (MeetingChatForbiddenError, MeetingChatNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}
+    except Exception:
+        logger.exception("presentation: فشل غير متوقع بفحص الصلاحية — meeting_id=%s", meeting_id)
+        return {"ok": False, "error": "تعذر تنفيذ الطلب بسبب خطأ بالخادم — حاولي مجددًا."}
+    async with _presentation_lock(meeting_id):
+        try:
+            await redis_client.delete(_presentation_key(meeting_id))
+        except Exception:  # noqa: BLE001
+            logger.warning("presentation.stop: تعذّر حذف الحالة من Redis", exc_info=True)
+        await sio.emit(
+            "presentation.state", {"presentation": None, "ended_by": user.full_name}, room=_room(meeting_id)
+        )
+    return {"ok": True}
 
 
 @sio.on("minutes.editing")

@@ -24,6 +24,9 @@ from app.services.task_service import TaskForbiddenError, TaskInvalidStateError,
 from app.services.meeting_service import (
     AgendaItemNotFoundError,
     AttachmentNotFoundError,
+    AttachmentNotPresentableError,
+    PresentationConversionError,
+    PresentationUnavailableError,
     DraftNotFoundError,
     ExtractedItemNotFoundError,
     MeetingForbiddenError,
@@ -39,6 +42,9 @@ _SERVICE_ERRORS = (
     MeetingNotFoundError,
     AgendaItemNotFoundError,
     AttachmentNotFoundError,
+    AttachmentNotPresentableError,
+    PresentationUnavailableError,
+    PresentationConversionError,
     RecordingNotFoundError,
     DraftNotFoundError,
     ExtractedItemNotFoundError,
@@ -86,6 +92,13 @@ def _handle_errors(exc: Exception) -> Exception:
     """يترجم استثناءات طبقة الخدمة إلى استجابات HTTP مناسبة، مركزيًا."""
     if isinstance(exc, (MeetingNotFoundError, AgendaItemNotFoundError, AttachmentNotFoundError, RecordingNotFoundError, DraftNotFoundError, ExtractedItemNotFoundError, MinutesNotFoundError)):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    # "عرض للحضور" (2026-11-30): نوع غير مدعوم 415، التحويل غير مثبّت 503، ملف ما تحوّل 422.
+    if isinstance(exc, AttachmentNotPresentableError):
+        return HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc))
+    if isinstance(exc, PresentationUnavailableError):
+        return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    if isinstance(exc, PresentationConversionError):
+        return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     if isinstance(exc, (MeetingForbiddenError, TaskForbiddenError, DecisionForbiddenError, MinutesForbiddenError)):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     if isinstance(exc, (MeetingInvalidStateError, TaskInvalidStateError, DecisionInvalidStateError, MinutesInvalidStateError)):
