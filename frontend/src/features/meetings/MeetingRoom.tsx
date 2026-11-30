@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
-import { Captions, CaptionsOff, Circle, FileText, LayoutPanelLeft, Loader2, Settings2, Square, TimerOff } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Captions, CaptionsOff, Circle, FileText, LayoutPanelLeft, Loader2, MonitorUp, Settings2, Square, TimerOff } from 'lucide-react'
 import { useAddAgendaItem, useExtendMeeting, useMeetingDetail } from '@/hooks/useMeetings'
 import { useCommittees } from '@/hooks/useCommittees'
 import { useAuthStore } from '@/store/authStore'
@@ -36,13 +37,15 @@ import { ReactionsButton } from './room/ReactionsButton'
 import { DeviceCheck } from './room/DeviceCheck'
 import { isDeviceCheckDone, type DevicePrefs } from './room/devicePrefs'
 import { useMeetingAttendance } from './room/useMeetingAttendance'
+import { PresentationStage } from './room/PresentationStage'
+import { presentationPreviewQuery, type PresentControls } from './room/presentable'
 import { CaptionsOverlay } from './room/CaptionsOverlay'
 import { CatchUpButton } from './room/CatchUpButton'
 import { saveTranscriptSegments } from '@/api/meetings'
 import { cn, extractErrorMessage } from '@/lib/utils'
 import type { CaptionLine, FinalCaption } from './room/useTeamsEmbeddedCall'
 import { scopeFor } from '@/lib/utils'
-import type { MeetingAgendaItem } from '@/types'
+import type { MeetingAgendaItem, MeetingAttachment } from '@/types'
 
 /** كل كم مللي ثانية تُحدَّث تفاصيل الاجتماع (الحالة تحديدًا) أثناء بقاء
  * الغرفة مفتوحة — يكفي للكشف عن انتهاء وقت الاجتماع (_maybe_transition_status
@@ -434,6 +437,57 @@ export function MeetingRoom({
         )),
   )
 
+  // ============================== عرض ملف للحضور (2026-11-30) ==============================
+  // رئيس اللجنة (نفس صلاحية إدارة الأجندة) يختار ملف بند/مرفق ⇒ يُعرض بالمساحة الكبيرة
+  // عند الكل والفيديوهات تنتقل لعمود اليمين. اجتماعات Agora فقط (Teams لها مشاركة شاشتها).
+  // كل عضو يقدر يخفي العرض عنده (hiddenPresentationId) — يرجع يظهر لو تبدّل الملف.
+  const queryClient = useQueryClient()
+  const livePresentation = isAgoraMeeting ? realtime.presentation : null
+  const [hiddenPresentationId, setHiddenPresentationId] = useState<string | null>(null)
+  const presentationHidden = Boolean(livePresentation && hiddenPresentationId === livePresentation.documentId)
+  const canControlPresentation = Boolean(
+    livePresentation && (livePresentation.presenterId === currentUser?.user_id || canManageAgenda),
+  )
+
+  /** يجهّز الملف عندي أول (تحويل Word/PowerPoint لو لزم) ثم يبث بدء العرض للكل. */
+  async function handlePresent(attachment: MeetingAttachment): Promise<boolean> {
+    try {
+      await queryClient.fetchQuery(presentationPreviewQuery(meetingId, attachment.document_id))
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error')
+      return false
+    }
+    const result = await realtime.startPresentation(attachment.document_id, attachment.agenda_item_id ?? null)
+    if (!result.ok) {
+      showToast(result.error || 'تعذر بدء العرض.', 'error')
+      return false
+    }
+    setHiddenPresentationId(null)
+    showToast(`بدأ عرض: ${attachment.file_name}`, 'success')
+    return true
+  }
+
+  async function handleStopPresenting(): Promise<boolean> {
+    const result = await realtime.stopPresentation()
+    if (!result.ok) showToast(result.error || 'تعذر إنهاء العرض.', 'error')
+    return result.ok
+  }
+
+  async function handlePresentationPage(page: number) {
+    if (!livePresentation) return
+    const result = await realtime.setPresentationPage(livePresentation.documentId, page)
+    if (!result.ok) showToast(result.error || 'تعذر تغيير الصفحة.', 'error')
+  }
+
+  const presentControls: PresentControls | undefined = isAgoraMeeting
+    ? {
+        canPresent: canManageAgenda,
+        presentingDocumentId: livePresentation?.documentId ?? null,
+        onPresent: handlePresent,
+        onStopPresenting: handleStopPresenting,
+      }
+    : undefined
+
   // جهاز رئيس اللجنة هو اللي يحفظ الترجمة النصية (مصدر واحد).
   useEffect(() => {
     isCaptionsSaverRef.current = canManageAgenda
@@ -591,6 +645,8 @@ export function MeetingRoom({
                 )}
                 {activePanel === 'agenda' && (
                   <AgendaPanel
+                    meetingId={meetingId}
+                    present={presentControls}
                     agendaItems={meeting.agenda_items}
                     discussingAgendaItemId={realtime.discussingAgendaItem?.id ?? null}
                     onStartDiscussing={handleStartDiscussing}
@@ -610,7 +666,7 @@ export function MeetingRoom({
                   />
                 )}
                 {activePanel === 'attachments' && (
-                  <AttachmentsPanel meetingId={meetingId} />
+                  <AttachmentsPanel meetingId={meetingId} present={presentControls} />
                 )}
                 {activePanel === 'chat' && (
                   <ChatPanel
@@ -660,6 +716,22 @@ export function MeetingRoom({
                 </div>
               )}
 
+              {livePresentation && presentationHidden && (
+                <div className="flex items-center gap-2 rounded-md border border-brand-primary/30 bg-brand-primary/10 px-3 py-2 text-[12px] font-medium text-white">
+                  <MonitorUp size={14} className="shrink-0 text-brand-accent" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {livePresentation.presenterName} يعرض: {livePresentation.fileName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHiddenPresentationId(null)}
+                    className="shrink-0 rounded-full bg-brand-primary px-3 py-1 text-[11px] font-semibold text-white transition-all hover:brightness-110"
+                  >
+                    إظهار العرض
+                  </button>
+                </div>
+              )}
+
               {meetingEnded && (
                 <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-[12px] font-medium text-warning">
                   <TimerOff size={14} className="shrink-0" />
@@ -682,6 +754,19 @@ export function MeetingRoom({
                   reactions={realtime.reactions}
                   screenSharerIds={realtime.screenSharerIds}
                   recordingState={realtime.recordingState}
+                  presentation={
+                    livePresentation && !presentationHidden ? (
+                      <PresentationStage
+                        key={livePresentation.documentId}
+                        meetingId={meetingId}
+                        presentation={livePresentation}
+                        canControl={canControlPresentation}
+                        onPage={(page) => void handlePresentationPage(page)}
+                        onStop={() => void handleStopPresenting()}
+                        onHide={() => setHiddenPresentationId(livePresentation.documentId)}
+                      />
+                    ) : null
+                  }
                 />
               )}
 

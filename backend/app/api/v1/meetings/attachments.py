@@ -140,6 +140,42 @@ async def download_meeting_attachment(
     )
 
 
+@router.get("/{meeting_id}/attachments/{document_id}/preview")
+async def preview_meeting_attachment(
+    meeting_id: uuid.UUID,
+    document_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """
+    GET /meetings/{meeting_id}/attachments/{document_id}/preview — "عرض للحضور"
+    (طلب 2026-11-30): نسخة العرض من المرفق داخل غرفة الاجتماع.
+
+    - Authorization: meetings.attachments.view على لجنة الاجتماع (نفس التحميل).
+    - 200: PDF (الملف نفسه، أو Word/PowerPoint بعد تحويله) أو الصورة نفسها.
+    - 404: المرفق ليس ضمن هذا الاجتماع. 403: بلا صلاحية.
+    - 415: نوع غير مدعوم (المدعوم: PDF وWord وPowerPoint والصور).
+    - 503: تحويل Word/PowerPoint غير مثبّت بالخادم. 422: الملف ما تحوّل.
+    - التأثير الجانبي: أول عرض لملف Office يحفظ نسخة PDF منه (previews/).
+    """
+    try:
+        document, content, media_type = await meeting_service.get_attachment_preview(
+            db, actor=current_user, meeting_id=meeting_id, document_id=document_id
+        )
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            # private: الملف خاص بأعضاء اللجنة — ما يُخزَّن بأي وسيط مشترك.
+            "Cache-Control": "private, max-age=3600",
+            "Content-Disposition": _content_disposition(document.file_name).replace("attachment", "inline", 1),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.delete(
     "/{meeting_id}/attachments/{document_id}", status_code=status.HTTP_204_NO_CONTENT
 )

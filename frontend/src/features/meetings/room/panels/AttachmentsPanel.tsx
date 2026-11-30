@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Download, FileText, Paperclip, Trash2, Upload } from 'lucide-react'
+import { Download, FileText, Loader2, MonitorUp, Paperclip, Square, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/ui/Spinner'
@@ -12,7 +12,9 @@ import {
   useOpenMeetingAttachment,
   useUploadMeetingAttachment,
 } from '@/hooks/useMeetings'
-import { extractErrorMessage, formatFileSize } from '@/lib/utils'
+import { cn, extractErrorMessage, formatFileSize } from '@/lib/utils'
+import type { MeetingAttachment } from '@/types'
+import { presentableKind, type PresentControls } from '../presentable'
 
 /** ملف قيد الرفع فعليًا — يُعرض كصف مؤقت بقائمة المرفقات مع مؤشر تحميل،
  * لأن الرفع (خصوصًا لملفات كبيرة) قد يأخذ وقتًا محسوسًا ولا يوجد أي
@@ -28,8 +30,10 @@ interface UploadingFile {
  * مرفقات الاجتماع داخل غرفة الاجتماع (رفع/فتح/تنزيل/حذف).
  * أُزيل زر "مشاركة الشاشة" 2026-11-02 مع إزالة Agora — مشاركة الشاشة تتم
  * الآن من داخل Microsoft Teams نفسه (افتحي المرفق ثم شاركيه من تيمز).
+ * تحديث 2026-11-30: زر "اعرض" لعرض المرفق على شاشات كل الحاضرين داخل المنصة
+ * (present — اجتماعات Agora فقط؛ غير مُمرَّر ⇒ ما يظهر الزر).
  */
-export function AttachmentsPanel({ meetingId }: { meetingId: string }) {
+export function AttachmentsPanel({ meetingId, present }: { meetingId: string; present?: PresentControls }) {
   // بلاغ لاما 2026-11-03: زر "إضافة" كان يظهر لكل الأعضاء — الحين حسب الصلاحية
   // الفعلية من الباك-إند (نظامية + دور اللجنة)، ونفس الشي لزر الحذف.
   const permissionsQuery = useMeetingAttachmentPermissions(meetingId)
@@ -43,6 +47,17 @@ export function AttachmentsPanel({ meetingId }: { meetingId: string }) {
   const deleteMutation = useDeleteMeetingAttachment()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([])
+  const [presentBusyId, setPresentBusyId] = useState<string | null>(null)
+
+  async function handlePresent(attachment: MeetingAttachment, isPresenting: boolean) {
+    if (!present) return
+    setPresentBusyId(attachment.document_id)
+    try {
+      await (isPresenting ? present.onStopPresenting() : present.onPresent(attachment))
+    } finally {
+      setPresentBusyId(null)
+    }
+  }
 
   function handleFilesSelected(files: FileList | null) {
     if (!files || files.length === 0) return
@@ -166,6 +181,35 @@ export function AttachmentsPanel({ meetingId }: { meetingId: string }) {
                   </p>
                 </button>
                 <div className="flex shrink-0 items-center gap-0.5">
+                  {present?.canPresent && presentableKind(attachment.file_name, attachment.mime_type) && (
+                    <button
+                      type="button"
+                      disabled={presentBusyId === attachment.document_id}
+                      onClick={() =>
+                        void handlePresent(attachment, present.presentingDocumentId === attachment.document_id)
+                      }
+                      className={cn(
+                        'ml-1 flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-60',
+                        present.presentingDocumentId === attachment.document_id
+                          ? 'bg-danger/10 text-danger hover:bg-danger/20'
+                          : 'bg-brand-primary text-white hover:brightness-110',
+                      )}
+                      title={
+                        present.presentingDocumentId === attachment.document_id
+                          ? 'إنهاء العرض عند الكل'
+                          : 'عرض الملف على شاشات كل الحاضرين'
+                      }
+                    >
+                      {presentBusyId === attachment.document_id ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : present.presentingDocumentId === attachment.document_id ? (
+                        <Square size={10} className="fill-current" />
+                      ) : (
+                        <MonitorUp size={12} />
+                      )}
+                      {present.presentingDocumentId === attachment.document_id ? 'إنهاء' : 'اعرض'}
+                    </button>
+                  )}
                   <button
                     onClick={() => handleDownload(attachment.document_id)}
                     className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"

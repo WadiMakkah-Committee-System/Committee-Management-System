@@ -43,6 +43,7 @@ Role (own/department/all، من دور المستخدم العام) **أو** ص�
 - crud.py             إنشاء/عرض/قائمة/تعديل/حذف.
 - agenda.py           جدول الأعمال.
 - attachments.py      المرفقات.
+- presentation.py     "عرض للحضور": نسخة العرض (PDF/صورة، وتحويل Word/PowerPoint).
 - recordings.py       التسجيل الصوتي + مسودة الذكاء الاصطناعي.
 - extracted_items.py  البنود المستخرجة → مهام/قرارات.
 - teams.py            تكامل Microsoft Teams (migration 0041): مزامنة اجتماع
@@ -88,13 +89,21 @@ from app.services.meeting_service.crud import (
 from app.services.meeting_service.errors import (
     AgendaItemNotFoundError,
     AttachmentNotFoundError,
+    AttachmentNotPresentableError,
     DraftNotFoundError,
     ExtractedItemNotFoundError,
     MeetingForbiddenError,
     MeetingInvalidStateError,
     MeetingNotFoundError,
     MeetingValidationError,
+    PresentationConversionError,
+    PresentationUnavailableError,
     RecordingNotFoundError,
+)
+from app.services.meeting_service.presentation import (
+    get_attachment_preview,
+    get_presentable_attachment,
+    presentable_kind,
 )
 from app.services.meeting_service.extracted_items import (
     add_manual_extracted_item,
@@ -138,6 +147,12 @@ __all__ = [
     "upload_recording_chunk",
     "AgendaItemNotFoundError",
     "AttachmentNotFoundError",
+    "AttachmentNotPresentableError",
+    "PresentationConversionError",
+    "PresentationUnavailableError",
+    "get_attachment_preview",
+    "get_presentable_attachment",
+    "presentable_kind",
     "DraftNotFoundError",
     "ExtractedItemNotFoundError",
     "MeetingForbiddenError",
