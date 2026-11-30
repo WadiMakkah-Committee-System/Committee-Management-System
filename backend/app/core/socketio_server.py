@@ -90,8 +90,9 @@ def _captions_key(meeting_id: str) -> str:
 
 
 def _presentation_key(meeting_id: str) -> str:
-    """مفتاح Redis لحالة الملف المعروض للحضور (2026-11-30)."""
-    return f"meeting:{meeting_id}:presentation"
+    """مفتاح Redis لحالة الملف المعروض للحضور (2026-11-30) — نفس مفتاح خدمة العرض
+    (meeting_service.presentation_state_key) اللي تقرأه لتسمح للحاضرين بفتح الملف المعروض."""
+    return meeting_service.presentation_state_key(meeting_id)
 
 
 def _now_iso() -> str:
@@ -689,8 +690,9 @@ async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str,
     """
     الهدف: بدء عرض مرفق للحضور (أو تبديل الملف المعروض).
 
-    المدخلات: {document_id, agenda_item_id?} — المرفق لازم يكون ضمن هذا الاجتماع
-    وقابل للعرض (PDF/Word/PowerPoint/صورة).
+    المدخلات: {document_id} — المرفق لازم يكون ضمن هذا الاجتماع وقابل للعرض
+    (PDF/Word/PowerPoint/صورة). البند المرتبط يُقرأ من القاعدة (أي agenda_item_id
+    يرسله العميل يُتجاهل).
 
     الصلاحية: إدارة الأجندة (رئيس اللجنة أو meetings.agenda.item.update عامة) —
     نفس من يبدأ مناقشة البند، لأن العرض ياخذ الشاشة الكبيرة عند الكل.
@@ -707,17 +709,10 @@ async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str,
         document_id = uuid.UUID(str(payload.get("document_id") or ""))
     except ValueError:
         return {"ok": False, "error": "حدد الملف المراد عرضه."}
-    agenda_item_raw = payload.get("agenda_item_id")
-    agenda_item_id: str | None = None
-    if agenda_item_raw:
-        try:
-            agenda_item_id = str(uuid.UUID(str(agenda_item_raw)))
-        except ValueError:
-            return {"ok": False, "error": "معرّف البند غير صالح."}
     try:
         async with AsyncSessionLocal() as db:
             await meeting_chat_service.require_agenda_manage_access(db, actor=user, meeting_id=uuid.UUID(meeting_id))
-            document = await meeting_service.get_presentable_attachment(
+            document, agenda_item_id = await meeting_service.get_presentable_attachment(
                 db, meeting_id=uuid.UUID(meeting_id), document_id=document_id
             )
     except (MeetingChatForbiddenError, MeetingChatNotFoundError) as exc:
@@ -732,7 +727,7 @@ async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str,
         "file_name": document.file_name,
         "mime_type": document.mime_type,
         "kind": meeting_service.presentable_kind(document.file_name, document.mime_type),
-        "agenda_item_id": agenda_item_id,
+        "agenda_item_id": str(agenda_item_id) if agenda_item_id else None,
         "page": 1,
         "presenter_id": str(user.user_id),
         "presenter_name": user.full_name,

@@ -101,29 +101,32 @@ function PdfPageView({
     if (!doc || size.width < 10 || size.height < 10) return
     let stale = false
     void (async () => {
-      const previous = renderTaskRef.current
-      if (previous) {
-        previous.cancel()
-        await previous.promise.catch(() => {})
-      }
-      if (stale) return
-      const pdfPage = await doc.getPage(Math.min(Math.max(page, 1), doc.numPages))
-      const canvas = canvasRef.current
-      if (stale || !canvas) return
-      const base = pdfPage.getViewport({ scale: 1 })
-      const fit = Math.min(size.width / base.width, size.height / base.height)
-      const dpr = window.devicePixelRatio || 1
-      const viewport = pdfPage.getViewport({ scale: fit * dpr })
-      canvas.width = Math.floor(viewport.width)
-      canvas.height = Math.floor(viewport.height)
-      canvas.style.width = `${Math.floor(viewport.width / dpr)}px`
-      canvas.style.height = `${Math.floor(viewport.height / dpr)}px`
-      const task = pdfPage.render({ canvas, viewport })
-      renderTaskRef.current = task
       try {
+        const previous = renderTaskRef.current
+        if (previous) {
+          previous.cancel()
+          await previous.promise.catch(() => {})
+        }
+        if (stale) return
+        const pdfPage = await doc.getPage(Math.min(Math.max(page, 1), doc.numPages))
+        const canvas = canvasRef.current
+        if (stale || !canvas) return
+        const base = pdfPage.getViewport({ scale: 1 })
+        const fit = Math.min(size.width / base.width, size.height / base.height)
+        const dpr = window.devicePixelRatio || 1
+        const viewport = pdfPage.getViewport({ scale: fit * dpr })
+        canvas.width = Math.floor(viewport.width)
+        canvas.height = Math.floor(viewport.height)
+        canvas.style.width = `${Math.floor(viewport.width / dpr)}px`
+        canvas.style.height = `${Math.floor(viewport.height / dpr)}px`
+        const task = pdfPage.render({ canvas, viewport })
+        renderTaskRef.current = task
         await task.promise
       } catch (err) {
-        if ((err as { name?: string })?.name !== 'RenderingCancelledException') onError('تعذّر عرض هذه الصفحة')
+        // الإلغاء طبيعي (تقليب سريع/تغيّر المقاس)، وبعد إغلاق العرض (stale) ما نعرض خطأ.
+        if (!stale && (err as { name?: string })?.name !== 'RenderingCancelledException') {
+          onError('تعذّر عرض هذه الصفحة')
+        }
       }
     })()
     return () => {

@@ -457,7 +457,7 @@ export function MeetingRoom({
       showToast(extractErrorMessage(err), 'error')
       return false
     }
-    const result = await realtime.startPresentation(attachment.document_id, attachment.agenda_item_id ?? null)
+    const result = await realtime.startPresentation(attachment.document_id)
     if (!result.ok) {
       showToast(result.error || 'تعذر بدء العرض.', 'error')
       return false

@@ -15,11 +15,18 @@
 قرارات:
 - الصلاحية لفتح نسخة العرض = نفس تحميل المرفق (meetings.attachments.view) —
   لأنها نفس المحتوى بصيغة ثانية (get_attachment_download يفحصها).
+  استثناء (مراجعة 2026-11-30): الملف **المعروض الآن** بهذا الاجتماع يفتحه أي حاضر
+  يملك دخول الاجتماع (meetings.join) — مثل مشاركة الشاشة اللي توصل لكل الحاضرين
+  بدون صلاحية مرفقات. بدونه، عضو ما مُنح "عرض المرفقات" بشاشة الأدوار يشوف خطأ
+  بدل العرض. الاستثناء يخص الملف المعروض فقط، وينتهي بانتهاء العرض.
+- نوع الصورة يُحدَّد من الامتداد المسموح (png/jpg/gif/webp)، مو من mime_type اللي
+  أرسله المتصفح وقت الرفع (طبقة أمان إضافية: ملف SVG متنكّر ما يُرسل كـSVG).
 - الملف الأصلي ما يتغير، والمستندات بالنظام ثابتة المحتوى (storage_path =
   document_id) ⇒ نسخة PDF المحفوظة تبقى صالحة دائمًا.
 """
 
 import asyncio
+import json
 import logging
 import uuid
 from pathlib import PurePosixPath
@@ -28,21 +35,31 @@ from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import office_converter, storage_client
+from app.core.redis_client import redis_client
 from app.models.document import Document
 from app.models.user import User
+from app.services.meeting_service.access import _require_access
 from app.services.meeting_service.attachments import get_attachment_download, query_meeting_attachments
 from app.services.meeting_service.errors import (
     AttachmentNotFoundError,
     AttachmentNotPresentableError,
+    MeetingForbiddenError,
     PresentationConversionError,
     PresentationUnavailableError,
 )
+from app.services.meeting_service.loading import load_meeting
 
 logger = logging.getLogger(__name__)
 
 PresentableKind = Literal["pdf", "image", "office"]
 
-_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+_IMAGE_MEDIA_TYPES = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "gif": "image/gif",
+    "webp": "image/webp",
+}
 # Word وPowerPoint (وصيغ LibreOffice المقابلة) — Excel مستبعد: الجداول ما تنقسم صفحات مفهومة.
 _OFFICE_EXTENSIONS = {"doc", "docx", "odt", "rtf", "ppt", "pptx", "pps", "ppsx", "odp"}
 
@@ -68,11 +85,34 @@ def presentable_kind(file_name: str, mime_type: str | None) -> PresentableKind |
     mime = (mime_type or "").lower()
     if ext == "pdf" or mime == "application/pdf":
         return "pdf"
-    if ext in _IMAGE_EXTENSIONS:
+    if ext in _IMAGE_MEDIA_TYPES:
         return "image"
     if ext in _OFFICE_EXTENSIONS:
         return "office"
     return None
+
+
+def presentation_state_key(meeting_id: uuid.UUID | str) -> str:
+    """
+    مفتاح Redis لحالة الملف المعروض الآن بالاجتماع — مصدر واحد تستخدمه قناة
+    الاجتماع اللحظية (socketio_server) للكتابة، وهذه الخدمة للقراءة.
+    """
+    return f"meeting:{meeting_id}:presentation"
+
+
+async def _is_presented_now(meeting_id: uuid.UUID, document_id: uuid.UUID) -> bool:
+    """هل هذا الملف هو المعروض الآن بهذا الاجتماع (حسب حالة القناة اللحظية بـRedis)."""
+    try:
+        raw = await redis_client.get(presentation_state_key(meeting_id))
+    except Exception:  # noqa: BLE001 — Redis غير متاح ⇒ نرجع للصلاحية العادية فقط
+        logger.warning("presentation: تعذّر قراءة حالة العرض من Redis", exc_info=True)
+        return False
+    if not raw:
+        return False
+    try:
+        return json.loads(raw).get("document_id") == str(document_id)
+    except (ValueError, AttributeError):
+        return False
 
 
 def _preview_storage_path(document_id: uuid.UUID) -> str:
@@ -119,7 +159,8 @@ async def get_attachment_preview(
     نسخة العرض من مرفق اجتماع (PDF أو صورة) لعرضها داخل غرفة الاجتماع.
 
     المدخلات:
-    - actor: المستخدم — يتطلب meetings.attachments.view على لجنة الاجتماع.
+    - actor: المستخدم — يتطلب meetings.attachments.view على لجنة الاجتماع، أو
+      (للملف المعروض الآن فقط) meetings.join.
     - meeting_id / document_id: المرفق لازم يكون مربوطًا بهذا الاجتماع.
 
     المخرجات: (الوثيقة، المحتوى، نوع المحتوى: application/pdf أو نوع الصورة).
@@ -128,37 +169,53 @@ async def get_attachment_preview(
     بالتخزين (previews/<document_id>.pdf).
 
     الأخطاء المحتملة:
-    - MeetingForbiddenError / AttachmentNotFoundError (من get_attachment_download).
+    - MeetingForbiddenError / AttachmentNotFoundError (من get_attachment_download،
+      أو من فحص meetings.join للملف المعروض الآن).
     - AttachmentNotPresentableError: نوع غير مدعوم (مثل Excel أو ملف مضغوط) — 415.
     - PresentationUnavailableError: LibreOffice غير مثبّت بالخادم — 503.
     - PresentationConversionError: الملف ما تحوّل (معطوب/محمي) — 422.
     """
-    document, content = await get_attachment_download(db, actor=actor, meeting_id=meeting_id, document_id=document_id)
+    try:
+        document, content = await get_attachment_download(
+            db, actor=actor, meeting_id=meeting_id, document_id=document_id
+        )
+    except MeetingForbiddenError:
+        # بلا "عرض المرفقات": يُسمح فقط بالملف المعروض الآن، ولمن يملك دخول الاجتماع.
+        if not await _is_presented_now(meeting_id, document_id):
+            raise
+        meeting = await load_meeting(db, meeting_id)
+        await _require_access(
+            db, actor, meeting.committee, "meetings.join", "ليست لديك صلاحية الوصول لهذا الاجتماع"
+        )
+        document, _item_id = await get_presentable_attachment(db, meeting_id=meeting_id, document_id=document_id)
+        content = await storage_client.download_object(document.storage_path)
     kind = presentable_kind(document.file_name, document.mime_type)
     if kind is None:
         raise AttachmentNotPresentableError("هذا النوع من الملفات ما يُعرض — المدعوم: PDF وWord وPowerPoint والصور")
     if kind == "pdf":
         return document, content, "application/pdf"
     if kind == "image":
-        mime = (document.mime_type or "").lower()
-        return document, content, mime if mime.startswith("image/") else f"image/{_extension(document.file_name)}"
+        return document, content, _IMAGE_MEDIA_TYPES[_extension(document.file_name)]
     return document, await _office_preview(document, content), "application/pdf"
 
 
-async def get_presentable_attachment(db: AsyncSession, *, meeting_id: uuid.UUID, document_id: uuid.UUID) -> Document:
+async def get_presentable_attachment(
+    db: AsyncSession, *, meeting_id: uuid.UUID, document_id: uuid.UUID
+) -> tuple[Document, uuid.UUID | None]:
     """
-    الهدف: التحقق قبل بث "بدأ العرض" إن الملف مرفق بهذا الاجتماع وقابل للعرض.
+    الهدف: التحقق إن الملف مرفق بهذا الاجتماع (غير محذوف) وقابل للعرض — قبل بث
+    "بدأ العرض" بقناة الاجتماع، وقبل فتح الملف المعروض لحاضر بلا صلاحية مرفقات.
 
-    ملاحظة: بدون فحص صلاحية — المستدعي (قناة الاجتماع اللحظية) يفحص صلاحية
-    إدارة الأجندة قبلها.
+    ملاحظة: بدون فحص صلاحية — المستدعي يفحص (إدارة الأجندة لبدء العرض، أو
+    meetings.join لفتح الملف المعروض).
 
-    المخرجات: الوثيقة.
+    المخرجات: (الوثيقة، معرّف البند لو كان الملف مرفق بند — من القاعدة، مو من العميل).
 
     الأخطاء المحتملة: AttachmentNotFoundError، AttachmentNotPresentableError.
     """
-    for document, _kind, _linked_at, _item_id in await query_meeting_attachments(db, meeting_id=meeting_id):
+    for document, _kind, _linked_at, item_id in await query_meeting_attachments(db, meeting_id=meeting_id):
         if document.document_id == document_id:
             if presentable_kind(document.file_name, document.mime_type) is None:
                 raise AttachmentNotPresentableError("هذا النوع من الملفات ما يُعرض")
-            return document
+            return document, item_id
     raise AttachmentNotFoundError("المرفق غير موجود ضمن هذا الاجتماع")

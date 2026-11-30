@@ -26,7 +26,9 @@
 
 import asyncio
 import logging
+import os
 import shutil
+import signal
 import tempfile
 from pathlib import Path
 
@@ -121,11 +123,17 @@ async def convert_to_pdf(content: bytes, extension: str) -> bytes:
                 str(source),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                # مجموعة عمليات مستقلة: soffice غلاف يشغّل soffice.bin كعملية فرعية —
+                # عند تجاوز المهلة نقتل المجموعة كاملة، وإلا يبقى soffice.bin شغّال بالخادم.
+                start_new_session=True,
             )
             try:
                 _stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=_TIMEOUT_SECONDS)
             except TimeoutError as exc:
-                process.kill()
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
                 await process.wait()
                 raise OfficeConversionFailedError("تجاوز تحويل الملف المهلة المسموحة") from exc
 

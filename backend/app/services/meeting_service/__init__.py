@@ -104,6 +104,7 @@ from app.services.meeting_service.presentation import (
     get_attachment_preview,
     get_presentable_attachment,
     presentable_kind,
+    presentation_state_key,
 )
 from app.services.meeting_service.extracted_items import (
     add_manual_extracted_item,
@@ -153,6 +154,7 @@ __all__ = [
     "get_attachment_preview",
     "get_presentable_attachment",
     "presentable_kind",
+    "presentation_state_key",
     "DraftNotFoundError",
     "ExtractedItemNotFoundError",
     "MeetingForbiddenError",

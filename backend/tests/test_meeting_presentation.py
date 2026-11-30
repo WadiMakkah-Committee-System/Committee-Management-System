@@ -10,20 +10,23 @@
 البريد لا يُرسل فعليًا، والتخزين وهمي (conftest.py).
 """
 
+import asyncio
 import io
 import json
+import os
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
 from pypdf import PdfReader
-from sqlalchemy import update
+from sqlalchemy import delete, select, update
 
 from app.core import office_converter, socketio_server
 from app.core.redis_client import redis_client
 from app.db.session import AsyncSessionLocal
 from app.models.committee import Committee
+from app.models.role import Permission, Role, RolePermission
 from app.models.user import User
 from app.services import notification_service, user_service
 from tests.test_meetings import _create_approved_committee, _grant_committee_role_permissions
@@ -195,11 +198,95 @@ async def test_real_libreoffice_converts_arabic_docx() -> None:
     assert len(reader.pages) == 2
 
 
+def _process_running(pid: int) -> bool:
+    """شغّالة فعلًا؟ (عملية ميتة ما جمعها نظام التشغيل بعد "zombie" تُعتبر منتهية)."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as fh:
+            return fh.read().rsplit(")", 1)[-1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="يحتاج /proc (Linux)")
+async def test_converter_timeout_kills_libreoffice_and_its_children(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """
+    تحويل معلّق: مثل soffice الحقيقي (غلاف يشغّل soffice.bin كعملية فرعية) — بعد
+    المهلة ما يبقى ولا عملية شغّالة بالخادم.
+    """
+    marker = tmp_path / "child.pid"
+    fake = tmp_path / "soffice"
+    fake.write_text(f"#!/bin/sh\nsleep 300 &\necho $! > {marker}\nwait\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(office_converter, "_soffice_path", lambda: str(fake))
+    monkeypatch.setattr(office_converter, "_TIMEOUT_SECONDS", 1)
+    with pytest.raises(office_converter.OfficeConversionFailedError):
+        await office_converter.convert_to_pdf(b"x", "docx")
+    child_pid = int(marker.read_text().strip())
+    await asyncio.sleep(0.2)
+    assert not _process_running(child_pid)  # العملية الفرعية انقتلت مع الغلاف
+
+
 async def test_converter_without_libreoffice_raises_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(office_converter, "_soffice_path", lambda: None)
     assert office_converter.is_available() is False
     with pytest.raises(office_converter.OfficeConverterUnavailableError):
         await office_converter.convert_to_pdf(b"x", "docx")
+
+
+async def test_image_media_type_comes_from_extension_not_upload_mime(client: AsyncClient, ctx: dict) -> None:
+    # المتصفح أرسل mime مزوّر (SVG) لملف امتداده png ⇒ يُرسل كـpng فقط.
+    meeting = await _meeting_with_files(client, ctx, [("photo.png", b"\x89PNG fake", "image/svg+xml")])
+    response = await client.get(_preview_url(meeting, "photo.png"), headers=ctx["member_headers"])
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+
+
+async def _revoke_committee_role_permission(code: str, *, slug: str) -> None:
+    """يسحب صلاحية من دور اللجنة (اختبار فقط — تُعاد بنهاية الاختبار)."""
+    async with AsyncSessionLocal() as db:
+        role_id = (await db.execute(select(Role.role_id).where(Role.committee_role_slug == slug))).scalar_one()
+        perm_id = (await db.execute(select(Permission.permission_id).where(Permission.code == code))).scalar_one()
+        await db.execute(
+            delete(RolePermission).where(RolePermission.role_id == role_id, RolePermission.permission_id == perm_id)
+        )
+        await db.commit()
+
+
+async def test_presented_file_opens_for_attendee_without_attachment_view(client: AsyncClient, ctx: dict) -> None:
+    """
+    عضو بلا "عرض المرفقات" (ممكن بالإنتاج حسب منح شاشة الأدوار) يفتح الملف المعروض
+    الآن فقط — مثل مشاركة الشاشة — وما يفتح غيره. ومن خارج اللجنة ممنوع دائمًا.
+    """
+    meeting = await _meeting_with_files(
+        client,
+        ctx,
+        [("plan.pdf", b"%PDF plan", "application/pdf"), ("other.pdf", b"%PDF other", "application/pdf")],
+    )
+    await _grant_committee_role_permissions(["meetings.join"], slug="member")
+    await _revoke_committee_role_permission("meetings.attachments.view", slug="member")
+    key = socketio_server._presentation_key(meeting["meeting_id"])
+    try:
+        not_presented = await client.get(_preview_url(meeting, "plan.pdf"), headers=ctx["member_headers"])
+        assert not_presented.status_code == 403
+
+        await redis_client.set(key, json.dumps({"document_id": meeting["docs"]["plan.pdf"], "page": 1}))
+        presented = await client.get(_preview_url(meeting, "plan.pdf"), headers=ctx["member_headers"])
+        assert presented.status_code == 200 and presented.content == b"%PDF plan"
+
+        other = await client.get(_preview_url(meeting, "other.pdf"), headers=ctx["member_headers"])
+        assert other.status_code == 403  # الاستثناء للملف المعروض فقط
+
+        outsider = await client.get(_preview_url(meeting, "plan.pdf"), headers=ctx["outsider_headers"])
+        assert outsider.status_code == 403  # بلا دخول للاجتماع
+
+        await redis_client.delete(key)
+        ended = await client.get(_preview_url(meeting, "plan.pdf"), headers=ctx["member_headers"])
+        assert ended.status_code == 403  # انتهى العرض ⇒ انتهى الاستثناء
+    finally:
+        await redis_client.delete(key)
+        await _grant_committee_role_permissions(["meetings.attachments.view"], slug="member")
 
 
 # ============================== القناة اللحظية ==============================
@@ -259,8 +346,9 @@ async def test_only_agenda_manager_can_start_and_file_must_be_presentable(live) 
     missing = await socketio_server.presentation_start("chair", {"document_id": str(uuid.uuid4())})
     assert missing["ok"] is False
 
+    # البند يُقرأ من القاعدة — قيمة العميل (حتى لو مزوّرة) تُتجاهل.
     started = await socketio_server.presentation_start(
-        "chair", {"document_id": doc_id, "agenda_item_id": meeting["item_id"]}
+        "chair", {"document_id": doc_id, "agenda_item_id": str(uuid.uuid4())}
     )
     assert started == {"ok": True}
     state = sock.states()[-1]

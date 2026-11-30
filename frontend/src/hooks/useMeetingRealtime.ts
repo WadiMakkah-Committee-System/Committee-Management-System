@@ -625,10 +625,12 @@ export function useMeetingRealtime(meetingId: string | undefined) {
     [],
   )
 
-  /** بدء عرض مرفق للحضور (رئيس اللجنة — الخادم يتحقق من الصلاحية والملف). */
+  /**
+   * بدء عرض مرفق للحضور (رئيس اللجنة — الخادم يتحقق من الصلاحية والملف، ويقرأ
+   * البند المرتبط بالملف من القاعدة).
+   */
   const startPresentation = useCallback(
-    (documentId: string, agendaItemId: string | null = null) =>
-      emitWithResult('presentation.start', { document_id: documentId, agenda_item_id: agendaItemId }),
+    (documentId: string) => emitWithResult('presentation.start', { document_id: documentId }),
     [emitWithResult],
   )
 
