@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { useActiveEditor } from './activeEditorContext'
 
 /**
  * الهدف:
@@ -53,6 +54,9 @@ export function InlineText({
   fit,
 }: InlineTextProps) {
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  // خانة نص عادي لا تقبل التنسيق: التركيز عليها يفك ربط شريط الأدوات بآخر قسم غني
+  // حتى لا يُطبَّق "عريض" مثلًا على فقرة أخرى غير اللي يشوفها المستخدم.
+  const active = useActiveEditor()
 
   // ارتفاع textarea يتبع المحتوى (بدل شريط تمرير داخل المستند).
   useLayoutEffect(() => {
@@ -72,7 +76,10 @@ export function InlineText({
     'aria-label': ariaLabel,
     title: sync ? SYNC_TITLE[sync] : undefined,
     placeholder,
-    onFocus,
+    onFocus: () => {
+      active?.release()
+      onFocus?.()
+    },
     className: cn(
       'minutes-inline rounded-xs bg-transparent px-0.5 text-inherit outline-none transition-colors',
       // fit: عرض الحقل الذاتي صفر (لا يكبّر الخلية)، ويملأ عرض النص المخفي (min-w-full).

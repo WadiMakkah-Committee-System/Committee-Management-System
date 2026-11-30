@@ -671,11 +671,6 @@ h1 {
   pointer-events: none;
 }
 
-.minutes-paper .minutes-rich-toolbar {
-  font-family: var(--font-sans);
-  color-scheme: inherit;
-}
-
 /* --- الطباعة: الورقة وحدها، والتوقيعات بصفحة مستقلة مثل الأصل --- */
 @media print {
   .minutes-paper {
