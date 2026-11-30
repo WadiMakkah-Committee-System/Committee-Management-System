@@ -13,8 +13,9 @@
 للعربي، وTimes المدمج في PDF للحروف اللاتينية والأقواس والرموز.
 
 التنفيذ: reportlab لا يشكّل العربي ولا يرتّبه، فنستخدم arabic-reshaper
-وpython-bidi (نفس minutes_pdf_service). النص الغني (عريض/تسطير داخل السطر)
-يُرسم مقطعًا مقطعًا من اليمين لليسار. المائل لا يظهر (لا يوجد خط عربي مائل).
+وpython-bidi (نفس minutes_pdf_service). النص الغني (عريض/تسطير، ولون الخط
+والتظليل وحجم الخط — 2026-11-30) يُرسم مقطعًا مقطعًا من اليمين لليسار، والسطر
+يرتفع تلقائيًا ليستوعب أكبر حجم فيه. المائل لا يظهر (لا يوجد خط عربي مائل).
 
 بلا تأثيرات جانبية (تسجيل الخطوط بالذاكرة أول مرة فقط).
 """
@@ -24,7 +25,7 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import arabic_reshaper
@@ -155,18 +156,52 @@ def _is_rtl(text: str) -> bool:
     return False
 
 
+# لون التظليل الافتراضي (مثل عنصر <mark> بالمتصفح) لتظليل بلا لون محدد.
+_DEFAULT_HIGHLIGHT = "#ffff00"
+
+
 @dataclass
 class Seg:
-    """مقطع نص بتنسيق واحد داخل سطر."""
+    """
+    مقطع نص بتنسيق واحد داخل سطر.
+
+    - color / highlight: لون الخط ولون التظليل (‎#rrggbb) أو None (أسود / بلا تظليل).
+    - size: حجم خط المقطع بالنقاط، أو None = حجم الفقرة.
+    """
 
     text: str
     bold: bool = False
     underline: bool = False
+    color: str | None = None
+    highlight: str | None = None
+    size: float | None = None
+
+    def style(self) -> tuple:
+        """مفتاح التنسيق (للدمج: مقطعان متجاوران بنفس المفتاح يصيران مقطعًا واحدًا)."""
+        return (self.bold, self.underline, self.color, self.highlight, self.size)
+
+    def with_text(self, text: str) -> Seg:
+        """نفس التنسيق بنص آخر."""
+        return replace(self, text=text)
+
+
+def _seg_size(seg: Seg, size: float) -> float:
+    """حجم المقطع الفعلي (حجمه الخاص أو حجم الفقرة)."""
+    return seg.size or size
 
 
 @dataclass
 class _Line:
     segs: list[Seg] = field(default_factory=list)
+
+
+def _line_scale(line: _Line, size: float) -> float:
+    """
+    معامل ارتفاع السطر: 1 للسطر العادي، وأكبر لو فيه مقطع بخط أكبر من الفقرة
+    (فيرتفع السطر ولا تتداخل الأسطر). الخط الأصغر لا يقلّص السطر.
+    """
+    biggest = max((seg.size for seg in line.segs if seg.size), default=size)
+    return max(1.0, biggest / size)
 
 
 _TOKEN = re.compile(r"\n|[^\S\n]+|[^\s]+")
@@ -186,10 +221,11 @@ def _wrap_segments(segs: list[Seg], size: float, max_width: float) -> list[_Line
                 lines.append(_Line())
                 current_width = 0.0
                 continue
-            token_width = _width(token, seg.bold, size)
+            seg_size = _seg_size(seg, size)
+            token_width = _width(token, seg.bold, seg_size)
             if token.isspace():
                 if lines[-1].segs:
-                    lines[-1].segs.append(Seg(token, seg.bold, seg.underline))
+                    lines[-1].segs.append(seg.with_text(token))
                     current_width += token_width
                 continue
             if current_width + token_width > max_width and lines[-1].segs:
@@ -199,22 +235,22 @@ def _wrap_segments(segs: list[Seg], size: float, max_width: float) -> list[_Line
                 current_width = 0.0
             while token_width > max_width and len(token) > 1:
                 cut = len(token)
-                while cut > 1 and _width(token[:cut], seg.bold, size) > max_width:
+                while cut > 1 and _width(token[:cut], seg.bold, seg_size) > max_width:
                     cut -= 1
-                lines[-1].segs.append(Seg(token[:cut], seg.bold, seg.underline))
+                lines[-1].segs.append(seg.with_text(token[:cut]))
                 lines.append(_Line())
                 token = token[cut:]
-                token_width = _width(token, seg.bold, size)
-            lines[-1].segs.append(Seg(token, seg.bold, seg.underline))
+                token_width = _width(token, seg.bold, seg_size)
+            lines[-1].segs.append(seg.with_text(token))
             current_width += token_width
     # دمج المقاطع المتتالية بنفس التنسيق (التشكيل الصحيح للكلمات المتجاورة).
     for line in lines:
         merged: list[Seg] = []
         for seg in line.segs:
-            if merged and merged[-1].bold == seg.bold and merged[-1].underline == seg.underline:
-                merged[-1] = Seg(merged[-1].text + seg.text, seg.bold, seg.underline)
+            if merged and merged[-1].style() == seg.style():
+                merged[-1] = merged[-1].with_text(merged[-1].text + seg.text)
             else:
-                merged.append(Seg(seg.text, seg.bold, seg.underline))
+                merged.append(seg.with_text(seg.text))
         while merged and merged[-1].text.isspace():
             merged.pop()
         line.segs = merged
@@ -224,10 +260,11 @@ def _wrap_segments(segs: list[Seg], size: float, max_width: float) -> list[_Line
 def _draw_line(canvas, line: _Line, *, x0: float, width: float, y: float, size: float, align: str, rtl: bool) -> None:
     """
     رسم سطر واحد: المقاطع بالترتيب المنطقي من اليمين (الفقرة العربية) أو من
-    اليسار (الإنجليزية)، كل مقطع بتشكيله وخطه، والتسطير تحت المقطع المسطّر.
+    اليسار (الإنجليزية)، كل مقطع بتشكيله وخطه وحجمه ولونه، والتظليل خلفه،
+    والتسطير تحته (بلون نصه). y = خط الأساس المشترك للسطر.
     """
     pieces = [(seg, _shape(seg.text, rtl)) for seg in line.segs]
-    widths = [_width(seg.text, seg.bold, size) for seg, _ in pieces]
+    widths = [_width(seg.text, seg.bold, _seg_size(seg, size)) for seg, _ in pieces]
     total = sum(widths)
     if align == "center":
         start_right = x0 + (width + total) / 2
@@ -236,22 +273,42 @@ def _draw_line(canvas, line: _Line, *, x0: float, width: float, y: float, size: 
         start_right, start_left = x0 + total, x0
     else:
         start_right, start_left = x0 + width, x0 + width - total
+    # مواضع المقاطع من اليسار: الفقرة العربية تبدأ من اليمين، والإنجليزية من اليسار.
+    lefts: list[float] = []
     if rtl:
         x_right = start_right
-        for (seg, visual), w in zip(pieces, widths, strict=True):
-            _draw_visual(canvas, x_right - w, y, visual, seg.bold, size)
-            if seg.underline:
-                canvas.setLineWidth(0.7)
-                canvas.line(x_right - w, y - 2.2, x_right, y - 2.2)
+        for w in widths:
+            lefts.append(x_right - w)
             x_right -= w
     else:
         x_left = start_left
-        for (seg, visual), w in zip(pieces, widths, strict=True):
-            _draw_visual(canvas, x_left, y, visual, seg.bold, size)
-            if seg.underline:
-                canvas.setLineWidth(0.7)
-                canvas.line(x_left, y - 2.2, x_left + w, y - 2.2)
+        for w in widths:
+            lefts.append(x_left)
             x_left += w
+    for (seg, visual), w, left in zip(pieces, widths, lefts, strict=True):
+        _draw_segment(canvas, seg, visual, left=left, width=w, y=y, size=_seg_size(seg, size))
+
+
+def _draw_segment(canvas, seg: Seg, visual: str, *, left: float, width: float, y: float, size: float) -> None:
+    """
+    رسم مقطع واحد: التظليل (مستطيل خلف النص بارتفاع الخط)، ثم النص بلونه،
+    ثم التسطير بنفس لون النص. يعيد اللون للأسود بعده.
+    """
+    if seg.highlight:
+        canvas.setFillColor(colors.HexColor(seg.highlight))
+        canvas.rect(left, y - size * 0.32, width, size * 1.28, stroke=0, fill=1)
+    ink = colors.HexColor(seg.color) if seg.color else _BLACK
+    canvas.setFillColor(ink)
+    _draw_visual(canvas, left, y, visual, seg.bold, size)
+    if seg.underline:
+        scale = max(1.0, size / BODY_SIZE)  # تسطير الخط الكبير أسمك وأبعد قليلًا
+        canvas.setStrokeColor(ink)
+        canvas.setLineWidth(0.7 * scale)
+        canvas.line(left, y - 2.2 * scale, left + width, y - 2.2 * scale)
+    if seg.color or seg.highlight:
+        canvas.setFillColor(_BLACK)
+    if seg.color and seg.underline:
+        canvas.setStrokeColor(_BLACK)
 
 
 class RichParagraph(Flowable):
@@ -282,19 +339,30 @@ class RichParagraph(Flowable):
         self.space_after = space_after
         self.rtl = _is_rtl("".join(s.text for s in segs))
         self._lines: list[_Line] = []
+        self._heights: list[float] = []
 
     def _available(self, avail_width: float) -> float:
         return max(avail_width - self.indent, 20)
 
+    def _line_heights(self, lines: list[_Line]) -> list[float]:
+        """ارتفاع كل سطر (يكبر مع الخط الأكبر داخله)."""
+        return [self.leading * _line_scale(line, self.size) for line in lines]
+
     def wrap(self, avail_width, avail_height):
         self.width = avail_width
         self._lines = _wrap_segments(self.segs, self.size, self._available(avail_width))
-        self.height = len(self._lines) * self.leading + self.space_after
+        self._heights = self._line_heights(self._lines)
+        self.height = sum(self._heights) + self.space_after
         return self.width, self.height
 
     def split(self, avail_width, avail_height):
         lines = _wrap_segments(self.segs, self.size, self._available(avail_width))
-        fit = int(avail_height // self.leading)
+        fit, used = 0, 0.0
+        for height in self._line_heights(lines):
+            if used + height > avail_height:
+                break
+            used += height
+            fit += 1
         if fit <= 0 or fit >= len(lines):
             return []
         head = RichParagraph([], size=self.size, leading=self.leading, align=self.align, indent=self.indent)
@@ -313,10 +381,12 @@ class RichParagraph(Flowable):
         canvas.setStrokeColor(_BLACK)
         avail = self._available(self.width)
         x0 = 0.0 if self.rtl else self.indent
-        y = self.height - self.space_after - self.size
-        for line in self._lines:
-            _draw_line(canvas, line, x0=x0, width=avail, y=y, size=self.size, align=self.align, rtl=self.rtl)
-            y -= self.leading
+        top = self.height - self.space_after
+        for line, height in zip(self._lines, self._heights, strict=True):
+            # خط الأساس ينزل بنفس نسبة ارتفاع السطر (السطر العادي: top - size كما كان).
+            baseline = top - self.size * height / self.leading
+            _draw_line(canvas, line, x0=x0, width=avail, y=baseline, size=self.size, align=self.align, rtl=self.rtl)
+            top -= height
 
 
 def _para(text: str, *, bold: bool = False, underline: bool = False, **kwargs) -> RichParagraph:
@@ -348,8 +418,22 @@ class DoubleRule(Flowable):
 # ============================== محتوى المحرر الغني ==============================
 
 
+def _points(value: object) -> float | None:
+    """حجم خط مخزّن ("14pt") ← رقم بالنقاط، أو None لو غير صالح."""
+    if not isinstance(value, str) or not value.endswith("pt"):
+        return None
+    try:
+        return float(value[:-2])
+    except ValueError:
+        return None
+
+
 def _inline_segs(node: dict) -> list[Seg]:
-    """مقاطع النص داخل فقرة/عنوان (عريض/تسطير من التنسيقات، وسطر جديد)."""
+    """
+    مقاطع النص داخل فقرة/عنوان من تنسيقاتها: عريض، تسطير، لون الخط وحجمه
+    (textStyle)، والتظليل (highlight — بلا لون = أصفر)، وسطر جديد.
+    القيم مُطبَّعة مسبقًا بالقائمة البيضاء (editor_content) قبل الحفظ.
+    """
     segs: list[Seg] = []
     for child in node.get("content") or []:
         if child.get("type") == "hardBreak":
@@ -357,8 +441,18 @@ def _inline_segs(node: dict) -> list[Seg]:
             continue
         if child.get("type") != "text":
             continue
-        marks = {m.get("type") for m in child.get("marks") or []}
-        segs.append(Seg(child.get("text", ""), "bold" in marks, "underline" in marks))
+        marks = {m.get("type"): (m.get("attrs") or {}) for m in child.get("marks") or [] if isinstance(m, dict)}
+        style = marks.get("textStyle", {})
+        segs.append(
+            Seg(
+                child.get("text", ""),
+                bold="bold" in marks,
+                underline="underline" in marks,
+                color=style.get("color"),
+                highlight=(marks["highlight"].get("color") or _DEFAULT_HIGHLIGHT) if "highlight" in marks else None,
+                size=_points(style.get("fontSize")),
+            )
+        )
     return segs
 
 
@@ -391,7 +485,7 @@ def _doc_flowables(doc: dict | None, *, size: float = BODY_SIZE, leading: float 
         elif node_type == "heading":
             level = (node.get("attrs") or {}).get("level", 2)
             heading_size = {1: size + 3, 2: size + 1.5}.get(level, size + 0.5)
-            segs = [Seg(s.text, True, s.underline) for s in _inline_segs(node)]
+            segs = [replace(s, bold=True) for s in _inline_segs(node)]
             if segs:
                 out.append(
                     RichParagraph(segs, size=heading_size, leading=heading_size * 1.6, align=_align(node), indent=indent)
@@ -449,7 +543,7 @@ def _editor_table(node: dict, *, size: float, leading: float) -> Table:
         if cell.get("type") == "tableHeader":
             for flowable in content:
                 if isinstance(flowable, RichParagraph):
-                    flowable.segs = [Seg(s.text, True, s.underline) for s in flowable.segs]
+                    flowable.segs = [replace(s, bold=True) for s in flowable.segs]
             style.append(("BACKGROUND", (mirrored, r), (mirrored + colspan - 1, r + rowspan - 1), _HEADER_GREY))
         data[r][mirrored] = content or ""
         if colspan > 1 or rowspan > 1:

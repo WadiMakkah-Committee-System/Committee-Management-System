@@ -13,7 +13,7 @@ import type { EditorDoc } from './types'
  * اختبارات شريط أدوات المحضر الثابت (MinutesToolbar):
  * - معطّل حتى يُحدَّد قسم غني، ويرجع معطّلًا عند التركيز على خانة نص عادي.
  * - أوامره تُطبَّق على المحرر النشط وتمر بنفس مسار الحفظ (onChange).
- * - أدوات الجدول سياقية، و"المزيد" بالوضع المضغوط يكشف المحاذاة.
+ * - تبويب الجدول سياقي، وحجم الخط ولونه والتظليل تُحفظ بصيغة الخادم، وشبكة إدراج الجدول.
  */
 
 // jsdom بلا محرك تخطيط: ProseMirror يقيس موضع المؤشر ليمرّر الصفحة إليه بعد كل
@@ -99,6 +99,12 @@ function setup({
   return { ...utils, onChange, content, focusEditor, press }
 }
 
+/** تنسيقات أول نص في آخر نسخة حُفظت (onChange). */
+function lastMarks(onChange: ReturnType<typeof vi.fn>) {
+  const doc = onChange.mock.calls.at(-1)?.[0] as EditorDoc | undefined
+  return doc?.content?.[0]?.content?.[0]?.marks ?? []
+}
+
 describe('MinutesToolbar', () => {
   it('معطّل مع نص إرشادي قبل تحديد أي فقرة', () => {
     setup()
@@ -153,24 +159,100 @@ describe('MinutesToolbar', () => {
     expect(screen.getByRole('button', { name: 'عريض' })).toBeDisabled()
   })
 
-  it('أدوات الجدول تظهر فقط والمؤشر داخل جدول', async () => {
-    const { focusEditor } = setup({ value: tableDoc })
-    expect(screen.queryByRole('group', { name: 'أدوات الجدول' })).not.toBeInTheDocument()
+  it('تبويب "جدول" سياقي: يظهر داخل الجدول فقط، وأوامره تعدّل الجدول', async () => {
+    const { focusEditor, press, onChange } = setup({ value: tableDoc })
+    expect(screen.queryByRole('tab', { name: 'جدول' })).not.toBeInTheDocument()
     await focusEditor()
     // المؤشر داخل أول خلية (doc > table > row > header > paragraph > نص).
     act(() => {
       activeEditor?.chain().focus().setTextSelection(4).run()
     })
-    await waitFor(() => expect(screen.getByRole('group', { name: 'أدوات الجدول' })).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'إضافة صف' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'إدراج جدول' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'جدول' })).toBeInTheDocument())
+    act(() => {
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'جدول' }), { button: 0 })
+    })
+    expect(screen.getByRole('tab', { name: 'جدول' })).toHaveAttribute('aria-selected', 'true')
+    press('صف تحت')
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    const saved = onChange.mock.calls.at(-1)?.[0] as EditorDoc
+    expect(saved.content?.[0]?.content).toHaveLength(3)
   })
 
-  it('الوضع المضغوط: المحاذاة تحت زر "المزيد"', async () => {
-    const { press } = setup({ compact: true })
-    expect(screen.queryByRole('button', { name: 'توسيط' })).not.toBeInTheDocument()
-    press('المزيد')
-    expect(screen.getByRole('button', { name: 'توسيط' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'المزيد' })).toHaveAttribute('aria-expanded', 'true')
+  it('حجم الخط: من القائمة ومن الكتابة المباشرة (يُحفظ بالنقاط)', async () => {
+    const { focusEditor, onChange } = setup()
+    await focusEditor()
+    act(() => {
+      activeEditor?.chain().focus().selectAll().run()
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'قائمة أحجام الخط' })).toBeEnabled())
+    act(() => {
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'قائمة أحجام الخط' }), { button: 0 })
+    })
+    act(() => {
+      fireEvent.mouseDown(screen.getByRole('option', { name: '18' }).querySelector('button')!, { button: 0 })
+    })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'حجم الخط' })).toHaveValue('18'))
+    expect(lastMarks(onChange)).toContainEqual({
+      type: 'textStyle',
+      attrs: expect.objectContaining({ fontSize: '18pt' }),
+    })
+
+    const input = screen.getByRole('textbox', { name: 'حجم الخط' })
+    act(() => {
+      fireEvent.change(input, { target: { value: '20' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    await waitFor(() =>
+      expect(lastMarks(onChange)).toContainEqual({
+        type: 'textStyle',
+        attrs: expect.objectContaining({ fontSize: '20pt' }),
+      }),
+    )
+  })
+
+  it('لون الخط من اللوحة، والتظليل بآخر لون (الأصفر افتراضيًا)', async () => {
+    const { focusEditor, press, onChange } = setup()
+    await focusEditor()
+    act(() => {
+      activeEditor?.chain().focus().selectAll().run()
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'لون الخط: اختيار لون' })).toBeEnabled())
+    press('لون الخط: اختيار لون')
+    press('لون #c00000')
+    await waitFor(() =>
+      expect(lastMarks(onChange)).toContainEqual({
+        type: 'textStyle',
+        attrs: expect.objectContaining({ color: '#c00000' }),
+      }),
+    )
+    // اللون صار ضمن "المستخدمة مؤخرًا" وزر لون الخط الرئيسي يطبّقه مباشرة.
+    press('لون الخط: اختيار لون')
+    expect(screen.getByText('المستخدمة مؤخرًا')).toBeInTheDocument()
+
+    press('لون تمييز النص')
+    await waitFor(() => expect(lastMarks(onChange)).toContainEqual({ type: 'highlight', attrs: { color: '#ffff00' } }))
+  })
+
+  it('تبويب "إدراج": جدول بالحجم المختار من الشبكة', async () => {
+    const { focusEditor, press, onChange } = setup()
+    await focusEditor()
+    act(() => {
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'إدراج' }), { button: 0 })
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'إدراج جدول' })).toBeEnabled())
+    press('إدراج جدول')
+    press('جدول 3 أعمدة × 2 صفوف')
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    const saved = onChange.mock.calls.at(-1)?.[0] as EditorDoc
+    const table = saved.content?.find((n) => n.type === 'table')
+    expect(table?.content).toHaveLength(2)
+    expect(table?.content?.[0]?.content).toHaveLength(3)
+  })
+
+  it('الوضع المضغوط: نفس الأدوات بلا عناوين المجموعات ولا سطر الحالة', () => {
+    setup({ compact: true })
+    expect(screen.getByRole('group', { name: 'الخط' })).toBeInTheDocument()
+    expect(screen.queryByText('الخط')).not.toBeInTheDocument()
+    expect(screen.queryByText('اضغط داخل أي فقرة في المحضر لتفعيل أدوات التنسيق')).not.toBeInTheDocument()
   })
 })
