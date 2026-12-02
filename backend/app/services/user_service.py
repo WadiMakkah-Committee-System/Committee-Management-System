@@ -181,7 +181,7 @@ def assigned_roles_profile_column(user_id: uuid.UUID):
         )
         .select_from(RolePermission)
         .join(Permission, Permission.permission_id == RolePermission.permission_id)
-        .where(RolePermission.role_id == Role.role_id)
+        .where(RolePermission.role_id == Role.role_id, Permission.active_clause())
         .correlate(Role)
         .scalar_subquery()
     )

@@ -172,6 +172,12 @@ class Settings(BaseSettings):
     # (مثال: https://cms.wadimakkah.sa). ---
       FRONTEND_URL: str = ""
 
+    # --- الوحدات القابلة للتفعيل والإيقاف (المرحلة 0 — 2026-12-02): مفاتيح
+    # الوحدات المفعلة على هذا الخادم، مفصولة بفواصل (مثال: governance).
+    # الفارغ (الافتراضي) = المنصة كما هي بلا أي وحدة. يُقرأ مرة واحدة عند
+    # التشغيل؛ تغييره يحتاج إعادة تشغيل الخادم. راجعي app/core/modules/registry.py. ---
+      ENABLED_MODULES: str = ""
+
       @property
       def cors_origins_list(self) -> list[str]:
           return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

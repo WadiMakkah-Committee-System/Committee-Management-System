@@ -1,0 +1,24 @@
+# =====================================================================
+# .importlinter — قواعد حدود الوحدات (المرحلة 0 — 2026-12-02)
+# التشغيل (من مجلد backend):  lint-imports
+#
+# القاعدة: النواة لا تستورد من app.modules أبدًا. الوحدات تستورد من النواة
+# فقط. app.core.modules.registry يحمّل الوحدات ديناميكيًا عبر importlib،
+# وهذا لا يُعد استيرادًا ثابتًا فلا يخالف القاعدة.
+# =====================================================================
+[importlinter]
+root_package = app
+
+[importlinter:contract:core-does-not-import-modules]
+name = النواة لا تعتمد على أي وحدة
+type = forbidden
+source_modules =
+    app.api
+    app.core
+    app.db
+    app.models
+    app.schemas
+    app.services
+    app.main
+forbidden_modules =
+    app.modules

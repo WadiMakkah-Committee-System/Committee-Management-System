@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Slot } from '@/components/Slot'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -344,6 +345,9 @@ export function TasksPage() {
           </div>
         )}
       </div>
+
+      {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
+      <Slot name="tasks.list.top" context={{ viewMode }} />
 
       {isLoading ? (
         <Card className="overflow-hidden p-0">

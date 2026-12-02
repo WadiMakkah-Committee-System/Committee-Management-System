@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Slot } from '@/components/Slot'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -316,6 +317,9 @@ export function TaskFormModal({
             <p className="text-xs font-medium text-danger">{errors.assignee_user_id.message}</p>
           )}
         </div>
+
+        {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
+        <Slot name="tasks.form.assignee" context={{ isEdit }} />
 
         {!isEdit && (
           <div className="flex flex-col gap-2 border-t border-border-default pt-3">

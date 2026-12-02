@@ -200,6 +200,10 @@ class UserDetailOut(UserOut):
     # دوره الحالي، فتعرض زر "التبديل لذلك الدور". لا يمنح أي صلاحية — كل
     # الفحوصات الفعلية بالباك-إند على الدور الحالي فقط.
     roles_permissions: dict[str, list[str]] = Field(default_factory=dict)
+    # الوحدات المفعلة على هذا الخادم (المرحلة 0 — 2026-12-02): تُرسل مع
+    # /users/me وتسجيل الدخول بدل مسار مستقل، فلا يضيف ذلك أي طلب شبكة.
+    # الواجهة تستخدمها لإظهار فتحات الوحدة فقط؛ الحماية الفعلية بالباك-إند.
+    enabled_modules: list[str] = Field(default_factory=list)
 
 
 # app.schemas.department.DepartmentDetailOut يشير إلى "UserOut" كـ Forward

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Slot } from '@/components/Slot'
 import { useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -437,6 +438,9 @@ export function TaskDetailPage() {
           )}
         </Card>
       ) : null}
+
+      {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
+      <Slot name="tasks.detail.extra" context={{ taskId }} />
 
       {actionError && (
         <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">
