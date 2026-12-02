@@ -41,7 +41,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func, or_
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.modules.registry import ENABLED_MODULES, is_permission_active
+from app.core.modules import registry as module_registry
 from app.db.base import Base
 
 #: نطاقات الوصول المدعومة حاليًا — راجعي db/migrations/0014 للتفاصيل
@@ -91,7 +91,7 @@ class Permission(Base):
     @property
     def is_active(self) -> bool:
         """هل الصلاحية فعّالة الآن؟ (نواة دائمًا، ووحدة فقط إذا كانت مفعلة) — بلا استعلام."""
-        return is_permission_active(self.module_key)
+        return module_registry.is_permission_active(self.module_key)
 
     @classmethod
     def active_clause(cls):
@@ -100,9 +100,10 @@ class Permission(Base):
         المخرجات: تعبير SQLAlchemy يُمرَّر لـ .where(...).
         ملاحظة أداء: ENABLED_MODULES ثابتة في الذاكرة، فالشرط لا يضيف استعلامًا.
         """
-        if not ENABLED_MODULES:
+        enabled = module_registry.enabled_modules()
+        if not enabled:
             return cls.module_key.is_(None)
-        return or_(cls.module_key.is_(None), cls.module_key.in_(sorted(ENABLED_MODULES)))
+        return or_(cls.module_key.is_(None), cls.module_key.in_(enabled))
 
 
 class RolePermission(Base):

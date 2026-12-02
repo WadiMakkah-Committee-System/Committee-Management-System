@@ -65,6 +65,14 @@ def is_module_enabled(key: str) -> bool:
     return key in ENABLED_MODULES
 
 
+def enabled_modules() -> list[str]:
+    """
+    الهدف: قائمة الوحدات المفعلة مرتبة (تُرسل مع /users/me للواجهة).
+    المخرجات: list[str] — فارغة إذا لم تُفعَّل أي وحدة. بلا أي استعلام.
+    """
+    return sorted(ENABLED_MODULES)
+
+
 def is_permission_active(module_key: str | None) -> bool:
     """
     الهدف: هل صلاحية ما فعّالة الآن؟

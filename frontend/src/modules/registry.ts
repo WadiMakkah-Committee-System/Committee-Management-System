@@ -17,7 +17,9 @@
  * التشبيه: لوحة المفاتيح عند باب العمارة — تعرف أي شقة مفتوحة.
  */
 import type { ComponentType, LazyExoticComponent } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import { governanceModule } from './governance/manifest'
 
 /** أسماء الفتحات المعرّفة في النواة — كل اسم = مكان محدد في صفحة حالية. */
 export type SlotName =
@@ -29,17 +31,35 @@ export type SlotName =
 /** مكوّن تعرضه وحدة داخل فتحة؛ يستقبل سياق الصفحة (context) كما تمرره النواة. */
 export type SlotComponent = LazyExoticComponent<ComponentType<{ context?: Record<string, unknown> }>>
 
-/** تعريف وحدة واحدة: مفتاحها (مطابق لـ ENABLED_MODULES بالباك-إند) ومحتوى فتحاتها. */
+/** صفحة تضيفها وحدة، محمية بصلاحية (يكفي امتلاك واحدة منها). */
+export interface ModuleRoute {
+  path: string
+  element: LazyExoticComponent<ComponentType>
+  anyPermission: string[]
+}
+
+/** عنصر في القائمة الجانبية تضيفه وحدة تحت قسم موجود (بالاسم الظاهر، مثل "اللجان"). */
+export interface ModuleNavItem {
+  parentLabel: string
+  label: string
+  path: string
+  icon: LucideIcon
+  requiredPermission: string[]
+}
+
+/** تعريف وحدة واحدة: مفتاحها (مطابق لـ ENABLED_MODULES بالباك-إند) وما تضيفه للواجهة. */
 export interface ModuleManifest {
   key: string
   slots: Partial<Record<SlotName, SlotComponent>>
+  routes?: ModuleRoute[]
+  navItems?: ModuleNavItem[]
 }
 
 /**
- * الوحدات الموجودة في الكود. فارغة في المرحلة 0 — تُضاف الوحدة هنا فقط
- * (سطر واحد) عند بنائها في المراحل التالية.
+ * الوحدات الموجودة في الكود — سطر واحد لكل وحدة. وجودها هنا لا يعني أنها
+ * تعمل: تعمل فقط إذا كانت مفعلة في الباك-إند (ENABLED_MODULES).
  */
-export const MODULE_MANIFESTS: ModuleManifest[] = []
+export const MODULE_MANIFESTS: ModuleManifest[] = [governanceModule]
 
 /**
  * الهدف: الوحدات المفعلة للمستخدم الحالي.
@@ -63,4 +83,20 @@ export function slotComponentsFor(name: SlotName, enabled: Set<string>): SlotCom
     if (component) result.push(component)
   }
   return result
+}
+
+/**
+ * الهدف: صفحات الوحدات المفعلة (تُضاف لمسارات التطبيق في App.tsx).
+ * المخرجات: قائمة فارغة إذا لم تُفعَّل أي وحدة.
+ */
+export function moduleRoutesFor(enabled: Set<string>): ModuleRoute[] {
+  return MODULE_MANIFESTS.filter((m) => enabled.has(m.key)).flatMap((m) => m.routes ?? [])
+}
+
+/**
+ * الهدف: عناصر القائمة الجانبية من الوحدات المفعلة (يدمجها Sidebar.tsx تحت أقسامها).
+ * المخرجات: قائمة فارغة إذا لم تُفعَّل أي وحدة.
+ */
+export function moduleNavItemsFor(enabled: Set<string>): ModuleNavItem[] {
+  return MODULE_MANIFESTS.filter((m) => enabled.has(m.key)).flatMap((m) => m.navItems ?? [])
 }

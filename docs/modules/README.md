@@ -34,3 +34,16 @@
 2. جداول الوحدة ببادئة خاصة بها (مثل `gov_`)، ولا تضيف أعمدة لجداول النواة.
 3. مهاجرات الوحدة "إضافة فقط"، ولها سكربت إزالة منفصل.
 4. الحماية في الباك إند دائمًا؛ الفتحة في الواجهة للعرض فقط.
+
+## وحدة الحوكمة (governance)
+| المكان | المحتوى |
+|---|---|
+| `backend/app/modules/governance/` | `manifest.py`، `models.py`، `schemas.py`، `services.py`، `api.py` |
+| `backend/app/modules/governance/migrations/` | `g0001_entities_and_routing.sql` (الجهات والمسارات + صلاحية `gov.routes.manage`) |
+| `backend/app/modules/governance/uninstall.sql` | الإزالة الكاملة (بعد نسخة احتياطية فقط) |
+| `backend/tests/governance/` | اختبارات الوحدة |
+| `frontend/src/modules/governance/` | `manifest.ts`، `api.ts`، `hooks.ts`، `types.ts`، `pages/` |
+
+**التطبيق على خادم:** بعد مهاجرات النواة، شغّلي ملفات `migrations/` بالترتيب، ثم أضيفي `governance` إلى `ENABLED_MODULES`.
+
+**الإزالة الكاملة:** إيقاف الوحدة ← نسخة احتياطية ← `uninstall.sql` ← (اختياري) حذف المجلدات الثلاثة أعلاه وسطر الوحدة في `frontend/src/modules/registry.ts`.

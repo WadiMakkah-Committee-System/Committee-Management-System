@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { moduleNavItemsFor, useEnabledModules, type ModuleNavItem } from '@/modules/registry'
 import { NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -116,6 +117,26 @@ const NAV_ITEMS: NavItem[] = [
  * تشكيل اللجان" نشطًا ومفتوحًا)، بدل التطابق التام فقط الذي يفشل مع أي
  * صفحة تفاصيل مستقبلية تحت نفس العنصر الفرعي.
  */
+/**
+ * الهدف: دمج عناصر الوحدات المفعلة تحت أقسامها (بالاسم الظاهر للقسم).
+ * المدخلات: base — عناصر النواة الثابتة، extra — عناصر الوحدات.
+ * المخرجات: نسخة جديدة؛ extra الفارغة ترجع base كما هي تمامًا.
+ */
+function withModuleNavItems(base: NavItem[], extra: ModuleNavItem[]): NavItem[] {
+  if (extra.length === 0) return base
+  return base.map((item) => {
+    const additions = extra.filter((e) => e.parentLabel === item.label)
+    if (additions.length === 0 || !item.children) return item
+    return {
+      ...item,
+      children: [
+        ...item.children,
+        ...additions.map((e) => ({ label: e.label, icon: e.icon, path: e.path, requiredPermission: e.requiredPermission })),
+      ],
+    }
+  })
+}
+
 function isChildPathActive(pathname: string, childPath: string): boolean {
   return pathname === childPath || pathname.startsWith(`${childPath}/`)
 }
@@ -182,7 +203,9 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
   }, [user])
   const location = useLocation()
 
-  const items = NAV_ITEMS.map((item) => filterNavItem(item, isSuperAdmin, permissions)).filter(
+  // الوحدات القابلة للتفعيل (المرحلة 1): عناصرها تُدمج تحت أقسامها — لا شيء إذا لم تُفعَّل وحدة.
+  const moduleNav = moduleNavItemsFor(useEnabledModules())
+  const items = withModuleNavItems(NAV_ITEMS, moduleNav).map((item) => filterNavItem(item, isSuperAdmin, permissions)).filter(
     (item): item is NavItem => item !== null,
   )
 
