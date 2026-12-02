@@ -38,12 +38,19 @@
 ## وحدة الحوكمة (governance)
 | المكان | المحتوى |
 |---|---|
-| `backend/app/modules/governance/` | `manifest.py`، `models.py`، `schemas.py`، `services.py`، `api.py` |
-| `backend/app/modules/governance/migrations/` | `g0001_entities_and_routing.sql` (الجهات والمسارات + صلاحية `gov.routes.manage`) |
+| `backend/app/modules/governance/` | `manifest.py`، `models.py`، `schemas.py`، `services.py`، `api.py` (الجهات والمسارات) — `access.py` (من يرى ومن يتصرف)، `task_schemas.py`، `task_services.py`، `task_api.py`، `notify.py` (مهام الجهات) |
+| `backend/app/modules/governance/migrations/` | `g0001_entities_and_routing.sql` (الجهات والمسارات + `gov.routes.manage`)، `g0002_entity_tasks.sql` (مهام الجهات + `gov.tasks.assign` / `gov.tasks.respond` / `gov.tasks.department_respond`) |
 | `backend/app/modules/governance/uninstall.sql` | الإزالة الكاملة (بعد نسخة احتياطية فقط) |
 | `backend/tests/governance/` | اختبارات الوحدة |
-| `frontend/src/modules/governance/` | `manifest.ts`، `api.ts`، `hooks.ts`، `types.ts`، `pages/` |
+| `frontend/src/modules/governance/` | `manifest.ts`، `api.ts`، `hooks.ts`، `types.ts`، `pages/`، `components/` (قسم مهام الجهات بفتحة `tasks.list.top`) |
 
 **التطبيق على خادم:** بعد مهاجرات النواة، شغّلي ملفات `migrations/` بالترتيب، ثم أضيفي `governance` إلى `ENABLED_MODULES`.
 
 **الإزالة الكاملة:** إيقاف الوحدة ← نسخة احتياطية ← `uninstall.sql` ← (اختياري) حذف المجلدات الثلاثة أعلاه وسطر الوحدة في `frontend/src/modules/registry.ts`.
+
+**مهام الجهات (المرحلة 2) باختصار:**
+- المرسل: من يملك `gov.tasks.assign` في دوره داخل اللجنة المُسنِدة (أمين السر افتراضيًا) وعبر مسار نشط فقط.
+- الجهة المستلمة "لجنة": كل الأعضاء يرون؛ يتصرف من يملك `gov.tasks.respond` (أمين السر افتراضيًا). المسؤول المعروض = أمين السر الحالي.
+- "شخص": الشخص نفسه. "إدارة": موظفوها يرون، ويتصرف من يملك `gov.tasks.department_respond`.
+- العضو المغادر يرى ما أُسند قبل خروجه فقط. المهمة غير المرئية = 404.
+- الإشعارات بنوع `gov_task` (يعرّفه `notificationTypes` في `manifest.ts`).

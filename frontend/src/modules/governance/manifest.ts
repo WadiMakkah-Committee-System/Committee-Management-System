@@ -4,13 +4,14 @@
  *
  * المسؤولية:
  * - المرحلة 1: صفحة "مسارات الإسناد" تحت قسم "اللجان" لمن يملك gov.routes.manage.
- * - الفتحات (slots) تُضاف في المراحل 2 و3.
+ * - المرحلة 2: قسم "مهام الجهات" داخل صفحة المهام (فتحة tasks.list.top)، وصفحة
+ *   تفاصيل مهمة الجهة /tasks/entity/:taskId، ونوع إشعار gov_task.
  *
  * ملاحظة: كل محتوى الوحدة يُحمَّل عند الحاجة فقط (lazy)، ولا يعمل إلا إذا
  * كانت الوحدة مفعلة في الباك-إند (ENABLED_MODULES).
  */
 import { lazy } from 'react'
-import { Route as RouteIcon } from 'lucide-react'
+import { Route as RouteIcon, Users2 } from 'lucide-react'
 import type { ModuleManifest } from '../registry'
 
 export const GOV_MANAGE_ROUTES = 'gov.routes.manage'
@@ -18,11 +19,19 @@ export const GOV_MANAGE_ROUTES = 'gov.routes.manage'
 const RoutingRulesPage = lazy(() =>
   import('./pages/RoutingRulesPage').then((m) => ({ default: m.RoutingRulesPage })),
 )
+const EntityTaskDetailPage = lazy(() =>
+  import('./pages/EntityTaskDetailPage').then((m) => ({ default: m.EntityTaskDetailPage })),
+)
+const EntityTasksSection = lazy(() => import('./components/EntityTasksSection'))
 
 export const governanceModule: ModuleManifest = {
   key: 'governance',
-  slots: {},
-  routes: [{ path: '/committees/routing', element: RoutingRulesPage, anyPermission: [GOV_MANAGE_ROUTES] }],
+  slots: { 'tasks.list.top': EntityTasksSection },
+  routes: [
+    { path: '/committees/routing', element: RoutingRulesPage, anyPermission: [GOV_MANAGE_ROUTES] },
+    // بلا صلاحية في الواجهة: الباك-إند يقرر الرؤية لكل مهمة (404 لغير المخوّل).
+    { path: '/tasks/entity/:taskId', element: EntityTaskDetailPage },
+  ],
   navItems: [
     {
       parentLabel: 'اللجان',
@@ -32,4 +41,7 @@ export const governanceModule: ModuleManifest = {
       requiredPermission: [GOV_MANAGE_ROUTES],
     },
   ],
+  notificationTypes: {
+    gov_task: { label: 'مهام الجهات', icon: Users2, linkPath: (id) => `/tasks/entity/${id}` },
+  },
 }

@@ -31,11 +31,21 @@ export type SlotName =
 /** مكوّن تعرضه وحدة داخل فتحة؛ يستقبل سياق الصفحة (context) كما تمرره النواة. */
 export type SlotComponent = LazyExoticComponent<ComponentType<{ context?: Record<string, unknown> }>>
 
-/** صفحة تضيفها وحدة، محمية بصلاحية (يكفي امتلاك واحدة منها). */
+/**
+ * صفحة تضيفها وحدة. anyPermission: يكفي امتلاك واحدة منها؛ بدونها تكفي
+ * جلسة الدخول (والباك-إند يقرر الرؤية لكل عنصر — مثل مهام الجهات).
+ */
 export interface ModuleRoute {
   path: string
   element: LazyExoticComponent<ComponentType>
-  anyPermission: string[]
+  anyPermission?: string[]
+}
+
+/** نوع إشعار تضيفه وحدة (related_entity_type جديد): اسمه، أيقونته، ورابطه. */
+export interface ModuleNotificationType {
+  label: string
+  icon: LucideIcon
+  linkPath: (entityId: string) => string
 }
 
 /** عنصر في القائمة الجانبية تضيفه وحدة تحت قسم موجود (بالاسم الظاهر، مثل "اللجان"). */
@@ -53,6 +63,8 @@ export interface ModuleManifest {
   slots: Partial<Record<SlotName, SlotComponent>>
   routes?: ModuleRoute[]
   navItems?: ModuleNavItem[]
+  /** مفتاحه = related_entity_type كما يكتبه الباك-إند (مثل gov_task). */
+  notificationTypes?: Record<string, ModuleNotificationType>
 }
 
 /**
@@ -99,4 +111,19 @@ export function moduleRoutesFor(enabled: Set<string>): ModuleRoute[] {
  */
 export function moduleNavItemsFor(enabled: Set<string>): ModuleNavItem[] {
   return MODULE_MANIFESTS.filter((m) => enabled.has(m.key)).flatMap((m) => m.navItems ?? [])
+}
+
+/**
+ * الهدف: تعريف نوع إشعار قادم من وحدة (لعرض الأيقونة والاسم والرابط).
+ * المدخلات: related_entity_type. المخرجات: التعريف، أو undefined لأنواع النواة.
+ * ملاحظة: يبحث في كل الوحدات (حتى المعطلة) حتى لا تنكسر إشعارات قديمة
+ * لو عُطّلت الوحدة لاحقًا — الرابط نفسه سيرجع 404 من الباك-إند بأمان.
+ */
+export function moduleNotificationType(type: string | null | undefined): ModuleNotificationType | undefined {
+  if (!type) return undefined
+  for (const manifest of MODULE_MANIFESTS) {
+    const found = manifest.notificationTypes?.[type]
+    if (found) return found
+  }
+  return undefined
 }

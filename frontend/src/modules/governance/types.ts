@@ -61,3 +61,81 @@ export const GOV_ENTITY_TYPE_LABEL: Record<GovEntityType, string> = {
   user: 'شخص',
   department: 'إدارة',
 }
+
+// ------------------------------------------------------------ المرحلة 2: مهام الجهات
+
+export type GovTaskStatus = 'todo' | 'in_progress' | 'on_hold' | 'completed'
+export type GovTaskPriority = 'low' | 'medium' | 'high'
+
+export interface GovPerson {
+  user_id: string
+  full_name: string
+}
+
+/** مهمة جهة: من (الجهة + المرسل) ← إلى (الجهة + المسؤول). */
+export interface GovTask {
+  task_id: string
+  title: string
+  description: string | null
+  priority: GovTaskPriority
+  status: GovTaskStatus
+  start_date: string | null
+  end_date: string | null
+  from_entity: GovEntityBrief
+  to_entity: GovEntityBrief
+  sender: GovPerson | null
+  responsible: GovPerson | null
+  my_side: 'incoming' | 'outgoing'
+  can_respond: boolean
+  can_reply: boolean
+  replies_count: number
+  completed_at: string | null
+  created_at: string
+}
+
+export interface GovTaskReply {
+  reply_id: string
+  body: string
+  author: GovPerson | null
+  author_side: 'incoming' | 'outgoing'
+  created_at: string
+}
+
+export interface GovTaskAttachment {
+  attachment_id: string
+  reply_id: string | null
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  uploaded_by_name: string | null
+  created_at: string
+}
+
+export interface GovTaskEvent {
+  event_type: 'created' | 'status_changed' | 'replied' | 'attachment_added'
+  actor_name: string | null
+  details: Record<string, string>
+  created_at: string
+}
+
+export interface GovTaskDetail extends GovTask {
+  replies: GovTaskReply[]
+  attachments: GovTaskAttachment[]
+  events: GovTaskEvent[]
+}
+
+export interface GovAssignOption {
+  committee_id: string
+  committee_name: string
+  targets: GovEntityBrief[]
+}
+
+export interface GovTaskCreatePayload {
+  from_committee_id: string
+  to_entity_id: string
+  title: string
+  description?: string
+  priority: GovTaskPriority
+  start_date?: string | null
+  end_date?: string | null
+}

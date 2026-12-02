@@ -5,6 +5,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './api'
 import type {
+  GovTaskCreatePayload,
+  GovTaskStatus,
   GovEntityCreatePayload,
   GovEntityUpdatePayload,
   GovRoutingRuleCreatePayload,
@@ -65,4 +67,54 @@ export function useUpdateGovRoute() {
 export function useDeleteGovRoute() {
   const invalidate = useInvalidateAll()
   return useMutation({ mutationFn: (ruleId: string) => api.deleteRoute(ruleId), onSuccess: invalidate })
+}
+
+// ------------------------------------------------------------ المرحلة 2: مهام الجهات
+
+export const govTaskKeys = {
+  all: ['governance', 'tasks'] as const,
+  list: ['governance', 'tasks', 'list'] as const,
+  options: ['governance', 'tasks', 'assign-options'] as const,
+  detail: (id: string) => ['governance', 'tasks', 'detail', id] as const,
+}
+
+export function useGovTasks() {
+  return useQuery({ queryKey: govTaskKeys.list, queryFn: api.fetchGovTasks })
+}
+
+export function useGovAssignOptions() {
+  return useQuery({ queryKey: govTaskKeys.options, queryFn: api.fetchAssignOptions, staleTime: 60_000 })
+}
+
+export function useGovTask(taskId: string | undefined) {
+  return useQuery({
+    queryKey: govTaskKeys.detail(taskId ?? ''),
+    queryFn: () => api.fetchGovTask(taskId as string),
+    enabled: !!taskId,
+  })
+}
+
+function useInvalidateTasks() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: govTaskKeys.all })
+}
+
+export function useCreateGovTask() {
+  const invalidate = useInvalidateTasks()
+  return useMutation({ mutationFn: (p: GovTaskCreatePayload) => api.createGovTask(p), onSuccess: invalidate })
+}
+
+export function useUpdateGovTaskStatus(taskId: string) {
+  const invalidate = useInvalidateTasks()
+  return useMutation({ mutationFn: (s: GovTaskStatus) => api.updateGovTaskStatus(taskId, s), onSuccess: invalidate })
+}
+
+export function useAddGovTaskReply(taskId: string) {
+  const invalidate = useInvalidateTasks()
+  return useMutation({ mutationFn: (body: string) => api.addGovTaskReply(taskId, body), onSuccess: invalidate })
+}
+
+export function useUploadGovTaskAttachment(taskId: string) {
+  const invalidate = useInvalidateTasks()
+  return useMutation({ mutationFn: (file: File) => api.uploadGovTaskAttachment(taskId, file), onSuccess: invalidate })
 }

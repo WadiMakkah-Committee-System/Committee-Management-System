@@ -8,6 +8,7 @@ import {
 } from '@/hooks/useNotifications'
 import {
   ENTITY_TYPE_LABELS,
+  notificationEntityLabel,
   notificationIcon,
   notificationLinkPath,
   notificationToneBorderClass,
@@ -191,7 +192,7 @@ export function NotificationsPage() {
                                 notificationToneTextClass(notification.event_type),
                               )}
                             >
-                              {ENTITY_TYPE_LABELS[notification.related_entity_type]}
+                              {notificationEntityLabel(notification.related_entity_type)}
                             </span>
                           )}
                         </span>

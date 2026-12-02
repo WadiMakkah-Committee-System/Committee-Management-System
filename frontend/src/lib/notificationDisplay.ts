@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Notification, NotificationEntityType } from '@/types'
+import { moduleNotificationType } from '@/modules/registry'
 
 /**
  * تمثيل العرض الموحَّد لأنواع/أحداث الإشعارات — يُستخدم بجرس الإشعارات
@@ -73,7 +74,15 @@ export function notificationTone(eventType: string): NotificationTone {
 }
 
 export function notificationIcon(notification: Pick<Notification, 'related_entity_type'>): LucideIcon {
-  return notification.related_entity_type ? ENTITY_TYPE_ICONS[notification.related_entity_type] : ListChecks
+  const type = notification.related_entity_type
+  if (!type) return ListChecks
+  // أنواع الوحدات (مثل gov_task) ليست في قائمة النواة — نأخذها من سجل الوحدات.
+  return ENTITY_TYPE_ICONS[type] ?? moduleNotificationType(type)?.icon ?? ListChecks
+}
+
+/** اسم تصنيف الإشعار: من النواة، أو من الوحدة التي أضافته. */
+export function notificationEntityLabel(type: string): string {
+  return ENTITY_TYPE_LABELS[type as NotificationEntityType] ?? moduleNotificationType(type)?.label ?? ''
 }
 
 const TONE_TEXT_CLASSES: Record<NotificationTone, string> = {
@@ -118,6 +127,7 @@ export function notificationLinkPath(notification: Notification): string | null 
     case 'ticket':
       return `/tickets/${notification.related_entity_id}`
     default:
-      return null
+      // نوع أضافته وحدة (راجعي notificationTypes في src/modules/registry.ts).
+      return moduleNotificationType(notification.related_entity_type)?.linkPath(notification.related_entity_id) ?? null
   }
 }
