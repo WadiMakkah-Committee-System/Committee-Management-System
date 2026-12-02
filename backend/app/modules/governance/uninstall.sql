@@ -10,6 +10,10 @@
 
 BEGIN;
 
+-- g0003 (إحالة القرارات) — ملفاتها في التخزين تُحذف يدويًا من مسار governance/referrals/
+DROP TABLE IF EXISTS gov_referral_attachments;
+DROP TABLE IF EXISTS gov_decision_referrals;
+
 -- g0002 (مهام الجهات) — ملفاتها في التخزين تُحذف يدويًا من مسار governance/tasks/
 DROP TABLE IF EXISTS gov_task_events;
 DROP TABLE IF EXISTS gov_task_attachments;
@@ -23,6 +27,6 @@ DROP TABLE IF EXISTS gov_entities;
 DELETE FROM role_permissions
 WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module_key = 'governance');
 DELETE FROM permissions WHERE module_key = 'governance';
-DELETE FROM notifications WHERE related_entity_type = 'gov_task';
+DELETE FROM notifications WHERE related_entity_type IN ('gov_task', 'gov_referral');
 
 COMMIT;

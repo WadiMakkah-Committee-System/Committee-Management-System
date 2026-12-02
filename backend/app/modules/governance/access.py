@@ -1,6 +1,7 @@
 """
 الهدف:
-قواعد "من يرى ومن يتصرف" في مهام الجهات (المرحلة 2) — في مكان واحد،
+قواعد "من يرى ومن يتصرف" في مهام الجهات (المرحلة 2) وإحالات القرارات
+(المرحلة 3) — في مكان واحد،
 حتى لا تتكرر الفحوص في كل مسار (Centralized Authorization).
 
 المسؤولية:
@@ -19,6 +20,8 @@
 4) الطرف المُسنِد: منشئ المهمة، ومن يملك gov.tasks.assign في اللجنة المُسنِدة
    الآن (لو تغيّر أمين السر يتابع الأمين الجديد) — يرون ويردّون.
 5) لا شيء مثبت بالاسم؛ كله من الصلاحيات والعضوية.
+6) الإحالة (المرحلة 3): نفس قواعد الرؤية للجهة المستلمة (1 و2)، وطرف المُحيل =
+   منشئ الإحالة ومن يملك gov.decisions.refer في لجنة القرار. لا أحد "يتصرف".
 """
 
 import uuid
@@ -34,11 +37,12 @@ from app.models.role import Permission, RolePermission
 from app.models.user import User, UserStatus
 from app.models.user_department_role import UserDepartmentRole
 from app.models.user_role import UserRole
-from app.modules.governance.models import GovEntity, GovEntityTask, GovEntityType
+from app.modules.governance.models import GovDecisionReferral, GovEntity, GovEntityTask, GovEntityType
 
 ASSIGN = "gov.tasks.assign"
 RESPOND = "gov.tasks.respond"
 DEPARTMENT_RESPOND = "gov.tasks.department_respond"
+REFER = "gov.decisions.refer"
 
 
 @dataclass
@@ -51,6 +55,7 @@ class UserScope:
     departments: set[uuid.UUID] = field(default_factory=set)
     assign_committees: set[uuid.UUID] = field(default_factory=set)
     respond_committees: set[uuid.UUID] = field(default_factory=set)
+    refer_committees: set[uuid.UUID] = field(default_factory=set)
     department_respond: bool = False
 
 
@@ -92,6 +97,7 @@ async def load_scope(db: AsyncSession, user: User) -> UserScope:
 
     scope.assign_committees = await _committees_with_code(db, user.user_id, ASSIGN)
     scope.respond_committees = await _committees_with_code(db, user.user_id, RESPOND)
+    scope.refer_committees = await _committees_with_code(db, user.user_id, REFER)
     scope.department_respond = DEPARTMENT_RESPOND in user.permission_codes
     return scope
 
@@ -134,25 +140,46 @@ def can_reply(scope: UserScope, task: GovEntityTask) -> bool:
 
 
 def visible_tasks_clause(scope: UserScope, entities: list[GovEntity]):
+    """شرط رؤية مهام الجهات للقوائم (راجعي _visible_clause)."""
+    return _visible_clause(scope, entities, GovEntityTask, scope.assign_committees)
+
+
+def visible_referrals_clause(scope: UserScope, entities: list[GovEntity]):
+    """شرط رؤية إحالات القرارات للقوائم (راجعي _visible_clause)."""
+    return _visible_clause(scope, entities, GovDecisionReferral, scope.refer_committees)
+
+
+def is_referral_sender_side(scope: UserScope, referral: GovDecisionReferral) -> bool:
+    return referral.created_by == scope.user_id or referral.from_entity.committee_id in scope.refer_committees
+
+
+def can_view_referral(scope: UserScope, referral: GovDecisionReferral) -> bool:
+    return is_referral_sender_side(scope, referral) or is_recipient_viewer(
+        scope, referral.to_entity, referral.created_at
+    )
+
+
+def _visible_clause(scope: UserScope, entities: list[GovEntity], model, sender_committees: set[uuid.UUID]):
     """
-    الهدف: نفس قاعدة can_view كشرط SQL واحد للقوائم (بلا فلترة في الذاكرة).
-    المدخلات: scope، وكل الجهات (جدول صغير يُقرأ مرة).
+    الهدف: قاعدة الرؤية كشرط SQL واحد للقوائم (بلا فلترة في الذاكرة) — مشتركة
+    بين المهام والإحالات (كلاهما فيه from/to_entity_id و created_by و created_at).
+    المدخلات: scope، وكل الجهات (جدول صغير يُقرأ مرة)، النموذج، ولجان طرف المرسل.
     """
     by_committee = {e.committee_id: e.entity_id for e in entities if e.committee_id}
     incoming = {by_committee[c] for c in scope.member_committees if c in by_committee}
     incoming |= {e.entity_id for e in entities if e.user_id == scope.user_id}
     incoming |= {e.entity_id for e in entities if e.department_id and e.department_id in scope.departments}
-    outgoing = {by_committee[c] for c in scope.assign_committees if c in by_committee}
+    outgoing = {by_committee[c] for c in sender_committees if c in by_committee}
 
-    conditions = [GovEntityTask.created_by == scope.user_id]
+    conditions = [model.created_by == scope.user_id]
     if incoming:
-        conditions.append(GovEntityTask.to_entity_id.in_(incoming))
+        conditions.append(model.to_entity_id.in_(incoming))
     if outgoing:
-        conditions.append(GovEntityTask.from_entity_id.in_(outgoing))
+        conditions.append(model.from_entity_id.in_(outgoing))
     for committee_id, removed_at in scope.removed_committees.items():
         if committee_id in by_committee:
             conditions.append(
-                and_(GovEntityTask.to_entity_id == by_committee[committee_id], GovEntityTask.created_at < removed_at)
+                and_(model.to_entity_id == by_committee[committee_id], model.created_at < removed_at)
             )
     return or_(*conditions) if conditions else false()
 

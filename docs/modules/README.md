@@ -23,6 +23,7 @@
 - `tasks.list.top` — صفحة المهام، فوق القائمة
 - `tasks.detail.extra` — تفاصيل المهمة، قبل مسار المهمة
 - `decisions.detail.actions` — تفاصيل القرار، قبل مسار القرار
+- `decisions.list.top` — صفحة القرارات، فوق القائمة (أُضيفت بالمرحلة 3)
 
 ## التشغيل والإيقاف
 - تفعيل: `ENABLED_MODULES=governance` في `backend/.env` ثم إعادة تشغيل الخادم.
@@ -38,8 +39,8 @@
 ## وحدة الحوكمة (governance)
 | المكان | المحتوى |
 |---|---|
-| `backend/app/modules/governance/` | `manifest.py`، `models.py`، `schemas.py`، `services.py`، `api.py` (الجهات والمسارات) — `access.py` (من يرى ومن يتصرف)، `task_schemas.py`، `task_services.py`، `task_api.py`، `notify.py` (مهام الجهات) |
-| `backend/app/modules/governance/migrations/` | `g0001_entities_and_routing.sql` (الجهات والمسارات + `gov.routes.manage`)، `g0002_entity_tasks.sql` (مهام الجهات + `gov.tasks.assign` / `gov.tasks.respond` / `gov.tasks.department_respond`) |
+| `backend/app/modules/governance/` | `manifest.py`، `models.py`، `schemas.py`، `services.py`، `api.py` (الجهات والمسارات) — `access.py` (من يرى ومن يتصرف)، `task_schemas.py`، `task_services.py`، `task_api.py`، `notify.py`، `files.py` (مهام الجهات) — `referral_schemas.py`، `referral_services.py`، `referral_api.py` (إحالة القرارات) |
+| `backend/app/modules/governance/migrations/` | `g0001_entities_and_routing.sql` (الجهات والمسارات + `gov.routes.manage`)، `g0002_entity_tasks.sql` (مهام الجهات + `gov.tasks.assign` / `gov.tasks.respond` / `gov.tasks.department_respond`)، `g0003_decision_referrals.sql` (إحالة القرارات + `gov.decisions.refer`) |
 | `backend/app/modules/governance/uninstall.sql` | الإزالة الكاملة (بعد نسخة احتياطية فقط) |
 | `backend/tests/governance/` | اختبارات الوحدة |
 | `frontend/src/modules/governance/` | `manifest.ts`، `api.ts`، `hooks.ts`، `types.ts`، `pages/`، `components/` (قسم مهام الجهات بفتحة `tasks.list.top`) |
@@ -54,3 +55,9 @@
 - "شخص": الشخص نفسه. "إدارة": موظفوها يرون، ويتصرف من يملك `gov.tasks.department_respond`.
 - العضو المغادر يرى ما أُسند قبل خروجه فقط. المهمة غير المرئية = 404.
 - الإشعارات بنوع `gov_task` (يعرّفه `notificationTypes` في `manifest.ts`).
+
+**إحالة القرارات (المرحلة 3) باختصار:**
+- يُحيل من يملك `gov.decisions.refer` في دوره داخل لجنة القرار (أمين السر افتراضيًا)، القرار المعتمد فقط، وعبر مسار نشط يسمح بالقرارات.
+- نفس القرار لا يُحال لنفس الجهة مرتين. المرفق اختياري (من الجهة المُحيلة فقط).
+- الجهة المستلمة: نفس قواعد الرؤية في مهام الجهات، وللاطلاع فقط (لا تعديل ولا تصويت ولا رد — ولا توجد مسارات API لذلك أصلًا).
+- الإشعارات بنوع `gov_referral`. الفتحتان: `decisions.detail.actions` و`decisions.list.top`.

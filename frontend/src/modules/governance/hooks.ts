@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './api'
 import type {
+  GovReferralCreatePayload,
   GovTaskCreatePayload,
   GovTaskStatus,
   GovEntityCreatePayload,
@@ -117,4 +118,63 @@ export function useAddGovTaskReply(taskId: string) {
 export function useUploadGovTaskAttachment(taskId: string) {
   const invalidate = useInvalidateTasks()
   return useMutation({ mutationFn: (file: File) => api.uploadGovTaskAttachment(taskId, file), onSuccess: invalidate })
+}
+
+// ------------------------------------------------------------ المرحلة 3: إحالة القرارات
+
+export const govReferralKeys = {
+  all: ['governance', 'referrals'] as const,
+  list: ['governance', 'referrals', 'list'] as const,
+  panel: (decisionId: string) => ['governance', 'referrals', 'panel', decisionId] as const,
+  detail: (id: string) => ['governance', 'referrals', 'detail', id] as const,
+}
+
+export function useReferrals() {
+  return useQuery({ queryKey: govReferralKeys.list, queryFn: api.fetchReferrals })
+}
+
+export function useDecisionReferralPanel(decisionId: string | undefined) {
+  return useQuery({
+    queryKey: govReferralKeys.panel(decisionId ?? ''),
+    queryFn: () => api.fetchDecisionReferralPanel(decisionId as string),
+    enabled: !!decisionId,
+  })
+}
+
+export function useReferral(referralId: string | undefined) {
+  return useQuery({
+    queryKey: govReferralKeys.detail(referralId ?? ''),
+    queryFn: () => api.fetchReferral(referralId as string),
+    enabled: !!referralId,
+  })
+}
+
+function useInvalidateReferrals() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: govReferralKeys.all })
+}
+
+/** الإحالة ثم (اختياريًا) رفع المرفق — خطوتان مثل مرفقات المهام في النواة. */
+export function useCreateReferral() {
+  const invalidate = useInvalidateReferrals()
+  return useMutation({
+    mutationFn: async ({ payload, file }: { payload: GovReferralCreatePayload; file?: File | null }) => {
+      const referral = await api.createReferral(payload)
+      let attachmentError: unknown = null
+      if (file) {
+        try {
+          await api.uploadReferralAttachment(referral.referral_id, file)
+        } catch (err) {
+          attachmentError = err
+        }
+      }
+      return { referral, attachmentError }
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useUploadReferralAttachment(referralId: string) {
+  const invalidate = useInvalidateReferrals()
+  return useMutation({ mutationFn: (file: File) => api.uploadReferralAttachment(referralId, file), onSuccess: invalidate })
 }

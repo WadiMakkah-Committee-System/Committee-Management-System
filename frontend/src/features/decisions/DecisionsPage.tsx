@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Slot } from '@/components/Slot'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Clock3, Eye, Gavel, Plus, Trash2, Vote } from 'lucide-react'
 import { useCommittees } from '@/hooks/useCommittees'
@@ -197,6 +198,9 @@ export function DecisionsPage() {
       </div>
 
       <SearchInput value={search} onChange={setSearch} placeholder="ابحث باسم القرار..." />
+
+      {/* فتحة للوحدات: فارغة ما لم تُفعَّل وحدة تملؤها (مثل القرارات المحالة لجهتي) */}
+      <Slot name="decisions.list.top" />
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

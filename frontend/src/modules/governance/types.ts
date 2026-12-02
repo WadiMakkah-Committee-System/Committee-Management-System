@@ -139,3 +139,53 @@ export interface GovTaskCreatePayload {
   start_date?: string | null
   end_date?: string | null
 }
+
+// ------------------------------------------------------------ المرحلة 3: إحالة القرارات المعتمدة
+
+export interface GovDecisionBrief {
+  decision_id: string
+  title: string
+  committee_name: string
+  classification: string
+  start_date: string
+  end_date: string
+  approved_at: string | null
+}
+
+export interface GovReferral {
+  referral_id: string
+  decision: GovDecisionBrief
+  from_entity: GovEntityBrief
+  to_entity: GovEntityBrief
+  referrer: GovPerson | null
+  note: string | null
+  my_side: 'incoming' | 'outgoing'
+  can_attach: boolean
+  attachments_count: number
+  created_at: string
+}
+
+export interface GovReferralAttachment {
+  attachment_id: string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  uploaded_by_name: string | null
+  created_at: string
+}
+
+export interface GovReferralDetail extends GovReferral {
+  attachments: GovReferralAttachment[]
+}
+
+export interface GovDecisionReferralPanel {
+  can_refer: boolean
+  targets: GovEntityBrief[]
+  referrals: GovReferral[]
+}
+
+export interface GovReferralCreatePayload {
+  decision_id: string
+  to_entity_id: string
+  note?: string
+}

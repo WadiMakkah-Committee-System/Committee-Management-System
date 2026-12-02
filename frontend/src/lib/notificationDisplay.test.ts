@@ -16,6 +16,12 @@ describe('أنواع إشعارات الوحدات (وحدة الحوكمة — 
     expect(notificationLinkPath(notification)).toBe('/tasks/entity/g-7')
   })
 
+  it('إشعار القرار المحال يفتح صفحته (المرحلة 3)', () => {
+    const referral = { related_entity_type: 'gov_referral', related_entity_id: 'r-3' } as unknown as Notification
+    expect(notificationLinkPath(referral)).toBe('/decisions/referred/r-3')
+    expect(notificationEntityLabel('gov_referral')).toBe('قرارات محالة')
+  })
+
   it('له اسم وأيقونة (لا ينكسر العرض)', () => {
     expect(notificationEntityLabel('gov_task')).toBe('مهام الجهات')
     expect(notificationIcon(notification)).toBeTruthy()

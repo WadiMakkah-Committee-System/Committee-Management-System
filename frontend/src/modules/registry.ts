@@ -27,6 +27,7 @@ export type SlotName =
   | 'tasks.list.top'
   | 'tasks.detail.extra'
   | 'decisions.detail.actions'
+  | 'decisions.list.top'
 
 /** مكوّن تعرضه وحدة داخل فتحة؛ يستقبل سياق الصفحة (context) كما تمرره النواة. */
 export type SlotComponent = LazyExoticComponent<ComponentType<{ context?: Record<string, unknown> }>>

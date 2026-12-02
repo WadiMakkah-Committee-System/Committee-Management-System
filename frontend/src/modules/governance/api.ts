@@ -2,6 +2,11 @@
 import { apiClient } from '@/lib/apiClient'
 import type {
   GovAssignOption,
+  GovDecisionReferralPanel,
+  GovReferral,
+  GovReferralAttachment,
+  GovReferralCreatePayload,
+  GovReferralDetail,
   GovTask,
   GovTaskAttachment,
   GovTaskCreatePayload,
@@ -99,6 +104,44 @@ export async function uploadGovTaskAttachment(taskId: string, file: File): Promi
 
 export async function fetchGovTaskAttachmentBlob(taskId: string, attachmentId: string): Promise<Blob> {
   const response = await apiClient.get(`${BASE}/tasks/${taskId}/attachments/${attachmentId}/download`, {
+    responseType: 'blob',
+  })
+  return response.data as Blob
+}
+
+// ------------------------------------------------------------ المرحلة 3: إحالة القرارات (/governance/referrals)
+
+export async function fetchDecisionReferralPanel(decisionId: string): Promise<GovDecisionReferralPanel> {
+  const { data } = await apiClient.get<GovDecisionReferralPanel>(`${BASE}/referrals/decision/${decisionId}`)
+  return data
+}
+
+export async function fetchReferrals(): Promise<GovReferral[]> {
+  const { data } = await apiClient.get<GovReferral[]>(`${BASE}/referrals`)
+  return data
+}
+
+export async function fetchReferral(referralId: string): Promise<GovReferralDetail> {
+  const { data } = await apiClient.get<GovReferralDetail>(`${BASE}/referrals/${referralId}`)
+  return data
+}
+
+export async function createReferral(payload: GovReferralCreatePayload): Promise<GovReferral> {
+  const { data } = await apiClient.post<GovReferral>(`${BASE}/referrals`, payload)
+  return data
+}
+
+export async function uploadReferralAttachment(referralId: string, file: File): Promise<GovReferralAttachment> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await apiClient.post<GovReferralAttachment>(`${BASE}/referrals/${referralId}/attachments`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function fetchReferralAttachmentBlob(referralId: string, attachmentId: string): Promise<Blob> {
+  const response = await apiClient.get(`${BASE}/referrals/${referralId}/attachments/${attachmentId}/download`, {
     responseType: 'blob',
   })
   return response.data as Blob

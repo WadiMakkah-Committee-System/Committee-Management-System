@@ -27,7 +27,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background import run_detached
-from app.core.config import settings
 from app.core import storage_client
 from app.models.committee import Committee
 from app.models.user import User
@@ -40,6 +39,7 @@ from app.modules.governance.models import (
     GovTaskEvent,
     GovTaskReply,
 )
+from app.modules.governance.files import check_upload
 from app.modules.governance.notify import notify_task_event
 from app.modules.governance.schemas import GovEntityBrief
 from app.modules.governance.services import allowed_targets
@@ -410,10 +410,7 @@ async def add_attachment(
     task, scope = await _load_visible(db, actor, task_id)
     if not access.can_respond(scope, task):
         raise GovTaskForbidden("رفع المرفقات متاح للمسؤول في الجهة المستلمة فقط")
-    if not content:
-        raise ValueError("الملف فارغ")
-    if len(content) > settings.MAX_DOCUMENT_UPLOAD_MB * 1024 * 1024:
-        raise ValueError(f"حجم الملف يتجاوز الحد المسموح ({settings.MAX_DOCUMENT_UPLOAD_MB} ميجابايت)")
+    check_upload(content)
 
     attachment_id = uuid.uuid4()
     path = f"governance/tasks/{task.task_id}/{attachment_id}"
