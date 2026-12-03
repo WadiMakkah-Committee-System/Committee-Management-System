@@ -217,14 +217,32 @@ function Connector({ filled }: { filled: boolean }) {
  * الشاشات المتوسطة فأكبر، وعمودي على الجوال (RTL في الحالتين تلقائيًا عبر
  * اتجاه المستند).
  */
+/**
+ * الهدف: مسار اللجنة الدائمة اللي تُنشأ مباشرة (قرار لاما 2026-12-03) —
+ * خطوتان فقط بلا مكتب تنفيذي ولا رئيس تنفيذي.
+ * المدخلات: status — حالة الطلب (draft/returned قبل الإنشاء، approved بعده).
+ * المخرجات: خطوات العرض.
+ */
+function buildDirectCreateSteps(status: CommitteeRequestStatus): PipelineStep[] {
+  const create: PipelineStep = { key: 'create', label: 'إنشاء اللجنة', party: 'مقدّم الطلب', icon: Send, tone: 'upcoming' }
+  const formed: PipelineStep = { key: 'decision', label: 'تشكيل اللجنة', party: '', icon: Flag, tone: 'upcoming' }
+  if (status === 'approved') {
+    return [{ ...create, tone: 'complete' }, { ...formed, tone: 'success', label: 'تم تشكيل اللجنة', icon: CheckCircle2 }]
+  }
+  return [{ ...create, tone: 'current', note: 'لم تُنشأ بعد — لجنة دائمة بلا اعتماد' }, formed]
+}
+
 export function RequestPipeline({
   status,
   returnReason,
+  directCreate = false,
 }: {
   status: CommitteeRequestStatus
   returnReason: string | null
+  /** true للجنة الدائمة المُنشأة مباشرة (راجعي buildDirectCreateSteps). */
+  directCreate?: boolean
 }) {
-  const steps = buildSteps(status, returnReason)
+  const steps = directCreate ? buildDirectCreateSteps(status) : buildSteps(status, returnReason)
 
   return (
     <div className="rounded-md border border-border-default bg-bg-surface p-4 sm:p-5">

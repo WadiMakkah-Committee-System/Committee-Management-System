@@ -44,8 +44,15 @@ def _permanent_payload(member_id: str, *, name: str = "لجنة دائمة") -> 
 
 
 async def _approve(client: AsyncClient, actors: dict, request_id: str) -> str:
-    """ينقل الطلب من draft إلى approved ويرجع committee_id الناتج."""
-    await client.post(f"/api/v1/committee-requests/{request_id}/submit", headers=actors["admin_headers"])
+    """ينقل الطلب من draft إلى approved ويرجع committee_id الناتج.
+
+    الدائمة (قرار 2026-12-03) تُنشأ مباشرة عند submit بلا مكتب ولا اعتماد؛
+    المؤقتة تمر بالمكتب ثم الرئيس التنفيذي.
+    """
+    submit = await client.post(f"/api/v1/committee-requests/{request_id}/submit", headers=actors["admin_headers"])
+    assert submit.status_code == 200, submit.text
+    if submit.json()["status"] == "approved":
+        return submit.json()["committee_id"]
     await client.post(f"/api/v1/committee-requests/{request_id}/escalate", headers=actors["office_headers"])
     approve = await client.post(
         f"/api/v1/committee-requests/{request_id}/approve", headers=actors["ceo_headers"]
@@ -201,3 +208,86 @@ def test_period_checks_accept_any_date_for_permanent_committee(value: date) -> N
     assert committee.lifecycle_state(today=value) == "ongoing"
     assert_within_committee_period(committee, field_label="التاريخ", value=value)
     assert_committee_not_expired(committee, action_label="الإجراء")
+
+
+# ============ قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة، والمؤقتة بلا تمديد ============
+
+
+async def test_permanent_request_creates_committee_directly_without_office_or_ceo(
+    client: AsyncClient, auth_headers, roles_by_name: dict[str, str], super_admin_user: User
+) -> None:
+    """submit للدائمة → approved مباشرة مع لجنة، ولا يظهر للمكتب كطلب قيد المراجعة."""
+    actors = await _setup_actors(client, auth_headers, roles_by_name)
+    create = await client.post(
+        "/api/v1/committee-requests", json=_permanent_payload(actors["member_id"]), headers=actors["admin_headers"]
+    )
+    request_id = create.json()["request_id"]
+
+    submit = await client.post(f"/api/v1/committee-requests/{request_id}/submit", headers=actors["admin_headers"])
+    assert submit.status_code == 200, submit.text
+    body = submit.json()
+    assert body["status"] == "approved"
+    assert body["committee_id"] is not None
+    assert body["escalated_at"] is None
+
+    # لا مرحلة مكتب ولا اعتماد بعد الإنشاء.
+    escalate = await client.post(f"/api/v1/committee-requests/{request_id}/escalate", headers=actors["office_headers"])
+    assert escalate.status_code in (400, 409), escalate.text
+
+    detail = await client.get(f"/api/v1/committees/{body['committee_id']}", headers=auth_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["duration_type"] == "permanent"
+
+
+async def test_temporary_request_still_goes_to_office(
+    client: AsyncClient, auth_headers, roles_by_name: dict[str, str]
+) -> None:
+    actors = await _setup_actors(client, auth_headers, roles_by_name)
+    payload = _permanent_payload(actors["member_id"])
+    payload["duration_type"] = "temporary"
+    create = await client.post("/api/v1/committee-requests", json=payload, headers=actors["admin_headers"])
+    request_id = create.json()["request_id"]
+    submit = await client.post(f"/api/v1/committee-requests/{request_id}/submit", headers=actors["admin_headers"])
+    assert submit.status_code == 200, submit.text
+    assert submit.json()["status"] == "submitted"
+    assert submit.json()["committee_id"] is None
+
+    office_list = await client.get("/api/v1/committee-requests", headers=actors["office_headers"])
+    assert request_id in {r["request_id"] for r in office_list.json()}
+
+
+async def test_duration_type_cannot_change_after_submission(
+    client: AsyncClient, auth_headers, roles_by_name: dict[str, str]
+) -> None:
+    """المكتب ما يقدر يحوّل طلبًا مؤقتًا مُرسلًا إلى دائمة (كان بيمرّرها بالاعتماد)."""
+    actors = await _setup_actors(client, auth_headers, roles_by_name)
+    payload = _permanent_payload(actors["member_id"])
+    payload["duration_type"] = "temporary"
+    create = await client.post("/api/v1/committee-requests", json=payload, headers=actors["admin_headers"])
+    request_id = create.json()["request_id"]
+    await client.post(f"/api/v1/committee-requests/{request_id}/submit", headers=actors["admin_headers"])
+
+    response = await client.patch(
+        f"/api/v1/committee-requests/{request_id}",
+        json={"duration_type": "permanent"},
+        headers=actors["office_headers"],
+    )
+    assert response.status_code == 400, response.text
+
+
+async def test_temporary_committee_period_cannot_be_extended_by_edit(
+    client: AsyncClient, auth_headers, roles_by_name: dict[str, str], super_admin_user: User
+) -> None:
+    """تعديل الفترة لا يقدر يأخّر نهاية المؤقتة، لكن تقديمها (تصحيح) مسموح."""
+    actors = await _setup_actors(client, auth_headers, roles_by_name)
+    payload = _permanent_payload(actors["member_id"])
+    payload["duration_type"] = "temporary"
+    create = await client.post("/api/v1/committee-requests", json=payload, headers=actors["admin_headers"])
+    committee_id = await _approve(client, actors, create.json()["request_id"])
+
+    later = await client.patch(f"/api/v1/committees/{committee_id}", json={"end_date": "2028-01-01"}, headers=auth_headers)
+    assert later.status_code == 400, later.text
+
+    earlier = await client.patch(f"/api/v1/committees/{committee_id}", json={"end_date": "2027-06-01"}, headers=auth_headers)
+    assert earlier.status_code == 200, earlier.text
+    assert earlier.json()["end_date"] == "2027-06-01"

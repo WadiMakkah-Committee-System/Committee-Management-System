@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarRange, FileText, Save, Send, Users as UsersIcon } from 'lucide-react'
+import { CalendarRange, CheckCircle2, FileText, Save, Send, Users as UsersIcon } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Input } from '@/components/ui/Input'
 import { DateField } from '@/components/ui/DateField'
@@ -159,6 +159,12 @@ export function CommitteeRequestFormModal({
     }
   }
 
+  // قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة بزر "إنشاء اللجنة" (بلا مكتب
+  // ولا رئيس تنفيذي)، والمؤقتة تُرسل للمكتب بزر "حفظ وإرسال".
+  const isPermanent = durationType === 'permanent'
+  // بعد الإرسال (مراجعة المكتب) النوع مقفول — الباك-إند يرفض تغييره أيضًا.
+  const durationLocked = !!request && !['draft', 'returned'].includes(request.status)
+
   const submitDraft = handleSubmit((values) => onSubmit(toSubmitValues(values)))
   const submitAndSend = onSubmitAndSend
     ? handleSubmit((values) => onSubmitAndSend(toSubmitValues(values)))
@@ -212,9 +218,9 @@ export function CommitteeRequestFormModal({
               onClick={submitAndSend}
               loading={sendLoading}
               disabled={loading}
-              icon={<Send size={16} />}
+              icon={isPermanent ? <CheckCircle2 size={16} /> : <Send size={16} />}
             >
-              حفظ وإرسال
+              {isPermanent ? 'إنشاء اللجنة' : 'حفظ وإرسال'}
             </Button>
           )}
         </>
@@ -244,11 +250,18 @@ export function CommitteeRequestFormModal({
             placeholder="اختر نوع اللجنة"
             options={COMMITTEE_DURATION_OPTIONS}
             error={errors.duration_type?.message}
+            disabled={durationLocked}
             {...register('duration_type')}
           />
           {durationType === 'permanent' && (
             <p className="text-xs text-text-muted">
-              اللجنة الدائمة يمكن تمديد مدتها وتعديل أعضائها من داخل اللجنة بعد اعتمادها.
+              اللجنة الدائمة تُنشأ مباشرة عند الضغط على "إنشاء اللجنة" بدون المرور على المكتب التنفيذي أو
+              الرئيس التنفيذي، ويمكن تمديد مدتها وتعديل أعضائها من داخل اللجنة.
+            </p>
+          )}
+          {durationType === 'temporary' && (
+            <p className="text-xs text-text-muted">
+              اللجنة المؤقتة تُرسل للمكتب التنفيذي ثم الرئيس التنفيذي للاعتماد، وتنتهي بنهاية مدتها بدون تمديد.
             </p>
           )}
           {!!durationType && (

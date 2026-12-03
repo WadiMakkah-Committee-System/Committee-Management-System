@@ -294,6 +294,9 @@ async def extend_committee(
     """
     committee = await _load_committee(db, committee_id)
     await _require(db, actor, committee, "committees.extend", "ليست لديك صلاحية تمديد هذه اللجنة")
+    # قرار لاما 2026-12-03: التمديد للدائمة فقط — المؤقتة تنتهي بنهاية مدتها.
+    if not committee.is_permanent:
+        raise ValueError("اللجنة المؤقتة لا يمكن تمديدها — تنتهي بنهاية مدتها")
     if committee.end_date is None or committee.start_date is None:
         raise ValueError("اللجنة بلا فترة محددة — حدّد تاريخ البداية والنهاية أولًا من تعديل الفترة")
     if end_date <= committee.end_date:
@@ -378,7 +381,7 @@ async def capabilities(db: AsyncSession, *, actor: User, committee_id: uuid.UUID
     can_add = permanent and await access.has(committee, "committees.members.add")
     can_remove = permanent and await access.has(committee, "committees.members.remove")
     can_roles = permanent and await access.has(committee, "committees.members.roles")
-    can_extend = committee.end_date is not None and await access.has(committee, "committees.extend")
+    can_extend = permanent and committee.end_date is not None and await access.has(committee, "committees.extend")
     is_member = committee.chair_user_id == actor.user_id or _membership(committee, actor.user_id) is not None
     can_history = is_member
     if not can_history:

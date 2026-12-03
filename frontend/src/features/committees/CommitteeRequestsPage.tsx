@@ -93,7 +93,8 @@ export function CommitteeRequestsPage() {
   }
 
   /**
-   * الهدف: إنشاء طلب تشكيل اللجنة وإرساله مباشرة بضغطة واحدة ("حفظ وإرسال")
+   * الهدف: إنشاء طلب تشكيل اللجنة وإرساله مباشرة بضغطة واحدة ("حفظ وإرسال")،
+   * أو — للجنة الدائمة — إنشاء اللجنة نفسها مباشرة ("إنشاء اللجنة")
    * بدل تركه كمسودة، دون الحاجة لفتح تفاصيل الطلب بعد إنشائه ثم الضغط على
    * زر الإرسال المنفصل هناك.
    *
@@ -106,8 +107,14 @@ export function CommitteeRequestsPage() {
     setSending(true)
     try {
       const created = await createMutation.mutateAsync(values)
-      await submitMutation.mutateAsync(created.request_id)
+      const result = await submitMutation.mutateAsync(created.request_id)
       setFormOpen(false)
+      // قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة (approved) بلا مكتب ولا اعتماد.
+      if (result.status === 'approved') {
+        showToast('تم إنشاء اللجنة الدائمة بنجاح', 'success')
+        navigate(getRequestHref(result))
+        return
+      }
       showToast('تم حفظ طلب تشكيل اللجنة وإرساله بنجاح', 'success')
       navigate(`/committees/requests/${created.request_id}`)
     } catch (err) {

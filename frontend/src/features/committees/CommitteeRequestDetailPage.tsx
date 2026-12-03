@@ -39,6 +39,7 @@ import { ReasonConfirmDialog } from '@/components/ui/ReasonConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { CommitteeRequestFormModal, type CommitteeRequestFormSubmitValues } from './CommitteeRequestFormModal'
 import { RequestPipeline } from './RequestPipeline'
+import type { CommitteeFormationRequest } from '@/types'
 import { cn, extractErrorMessage, formatDateTime, scopeFor } from '@/lib/utils'
 import { formatCommitteePeriod } from '@/features/committees/committeePeriod'
 
@@ -158,6 +159,13 @@ export function CommitteeRequestDetailPage() {
   const isOwner = user?.user_id === request.requester.user_id
   const isDraftLike = request.status === 'draft' || request.status === 'returned'
   const isPendingOfficeStage = request.status === 'submitted' || request.status === 'under_review'
+  // قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة بلا مكتب ولا رئيس تنفيذي.
+  const isPermanent = request.duration_type === 'permanent'
+  // مسار الإنشاء المباشر بالعرض: دائمة لم تُرسل بعد، أو أُنشئت بدون رفع للمكتب
+  // (الطلبات الدائمة القديمة اللي مرت بالاعتماد تبقى بمسارها الكامل).
+  const isDirectCreate =
+    isPermanent &&
+    (request.status === 'draft' || request.status === 'returned' || (request.status === 'approved' && !request.escalated_at))
   const isPendingApproval = request.status === 'pending_approval'
 
   // ملاحظة: isSuperAdmin هنا يبقى فقط كتجاوز *ملكية* (يقدر super_admin يتصرف
@@ -231,9 +239,9 @@ export function CommitteeRequestDetailPage() {
     setSending(true)
     try {
       await updateMutation.mutateAsync({ requestId, payload: values })
-      await submitMutation.mutateAsync(requestId)
+      const result = await submitMutation.mutateAsync(requestId)
       setFormOpen(false)
-      showToast('تم حفظ الطلب وإرساله إلى المكتب التنفيذي بنجاح', 'success')
+      afterSubmit(result)
     } catch (err) {
       setFormError(extractErrorMessage(err))
     } finally {
@@ -241,13 +249,30 @@ export function CommitteeRequestDetailPage() {
     }
   }
 
+  /**
+   * الهدف: رسالة النجاح والتوجيه بعد الإرسال/الإنشاء.
+   * المدخلات: result — الطلب كما رجع من الباك-إند.
+   * قواعد العمل: الدائمة ترجع approved مع committee_id (أُنشئت مباشرة) →
+   * نوجّه لصفحة اللجنة لو يملك committees.view؛ المؤقتة submitted → المكتب التنفيذي.
+   */
+  function afterSubmit(result: CommitteeFormationRequest) {
+    if (result.status === 'approved') {
+      showToast('تم إنشاء اللجنة الدائمة بنجاح', 'success')
+      if (result.committee_id && user?.permissions.includes('committees.view')) {
+        navigate(`/committees/approved/${result.committee_id}`)
+      }
+      return
+    }
+    showToast('تم إرسال الطلب إلى المكتب التنفيذي بنجاح', 'success')
+  }
+
   function handleSubmit() {
     if (!requestId) return
     setSubmitError(null)
     submitMutation.mutate(requestId, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         setSubmitConfirmOpen(false)
-        showToast('تم إرسال الطلب إلى المكتب التنفيذي بنجاح', 'success')
+        afterSubmit(result)
       },
       onError: (err) => setSubmitError(extractErrorMessage(err)),
     })
@@ -371,8 +396,11 @@ export function CommitteeRequestDetailPage() {
             </Button>
           )}
           {canSubmit && (
-            <Button icon={<Send size={16} />} onClick={() => setSubmitConfirmOpen(true)}>
-              إرسال الطلب
+            <Button
+              icon={isPermanent ? <CheckCircle2 size={16} /> : <Send size={16} />}
+              onClick={() => setSubmitConfirmOpen(true)}
+            >
+              {isPermanent ? 'إنشاء اللجنة' : 'إرسال الطلب'}
             </Button>
           )}
           {canReturnToAdmin && (
@@ -422,7 +450,7 @@ export function CommitteeRequestDetailPage() {
         </div>
       </div>
 
-      <RequestPipeline status={request.status} returnReason={request.return_reason} />
+      <RequestPipeline status={request.status} returnReason={request.return_reason} directCreate={isDirectCreate} />
 
       {request.status === 'returned' && request.return_reason && (
         <StatusBanner
@@ -599,9 +627,13 @@ export function CommitteeRequestDetailPage() {
         open={submitConfirmOpen}
         onClose={() => setSubmitConfirmOpen(false)}
         onConfirm={handleSubmit}
-        title="إرسال طلب تشكيل اللجنة"
-        description="بعد الإرسال، لن يمكن تعديل الطلب مباشرة إلا إذا أعاده المكتب التنفيذي مع سبب. هل تريد المتابعة؟"
-        confirmLabel="إرسال الطلب"
+        title={isPermanent ? 'إنشاء اللجنة الدائمة' : 'إرسال طلب تشكيل اللجنة'}
+        description={
+          isPermanent
+            ? 'اللجنة الدائمة تُنشأ مباشرة بدون المرور على المكتب التنفيذي أو الرئيس التنفيذي، ويُبلَّغ أعضاؤها. هل تريد المتابعة؟'
+            : 'بعد الإرسال، لن يمكن تعديل الطلب مباشرة إلا إذا أعاده المكتب التنفيذي مع سبب. هل تريد المتابعة؟'
+        }
+        confirmLabel={isPermanent ? 'إنشاء اللجنة' : 'إرسال الطلب'}
         variant="primary"
         loading={submitMutation.isPending}
         errorMessage={submitError}

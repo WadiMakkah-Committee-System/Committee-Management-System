@@ -430,6 +430,13 @@ async def update_request(
         )
 
     new_type = duration_type if duration_type is not None else request.duration_type
+    # بعد الإرسال للمكتب (مؤقتة حتمًا) لا يتغيّر النوع: تحويلها لدائمة هنا
+    # كان بيخليها تمر بالاعتماد رغم أن الدائمة تُنشأ مباشرة (قرار 2026-12-03).
+    if new_type != request.duration_type and request.status in (
+        CommitteeRequestStatus.submitted,
+        CommitteeRequestStatus.under_review,
+    ):
+        raise ValueError("لا يمكن تغيير نوع اللجنة بعد إرسال الطلب")
     new_start, new_end = _resolve_period(
         new_type,
         start_date if start_date is not None else request.start_date,
@@ -510,6 +517,33 @@ async def submit_request(
         raise CommitteeRequestForbiddenError("لا يقدر إلا مقدّم الطلب على إرساله")
 
     from_status = request.status
+
+    # قرار لاما 2026-12-03: اللجنة الدائمة لا تمر على المكتب التنفيذي ولا
+    # الرئيس التنفيذي — زر "إنشاء" بالواجهة يستدعي نفس هذا الإجراء، فتُنشأ
+    # اللجنة مباشرة (draft/returned → approved). المؤقتة فقط تُرسل للمكتب.
+    if request.duration_type == CommitteeDurationType.permanent:
+        request.status = CommitteeRequestStatus.approved
+        request.return_reason = None
+        await _create_committee_from_request(db, request)
+        await audit_service.log_action(
+            db,
+            actor_user_id=actor.user_id,
+            action_type="approve",
+            target_type="committee_formation_request",
+            target_id=request.request_id,
+            # "approve" لأن enum audit_action بقاعدة البيانات لا يحوي قيمة
+            # خاصة — direct_permanent يميّز الإنشاء المباشر بلا اعتماد.
+            metadata={
+                "from_status": from_status.value,
+                "to_status": request.status.value,
+                "direct_permanent": True,
+            },
+        )
+        await db.flush()
+        result = await _get_request_or_raise(db, request.request_id)
+        await db.commit()
+        return result
+
     request.status = CommitteeRequestStatus.submitted
     request.return_reason = None  # سبب الإرجاع لم يعد ساريًا بعد إعادة الإرسال (السجل الكامل في audit_logs)
 
@@ -653,23 +687,29 @@ async def escalate_request(
     return result
 
 
-async def approve_request(
-    db: AsyncSession, *, actor: User, request_id: uuid.UUID
-) -> CommitteeFormationRequest:
+async def _create_committee_from_request(
+    db: AsyncSession, request: CommitteeFormationRequest
+) -> Committee:
     """
-    pending_approval → approved (RF-COM-500 / Use Case #6). ينشئ سجل
-    committees وcommittee_members تلقائيًا من الأعضاء المقترحين اللحظيين
-    (BRS ص12: "فتتشكل اللجنة بشكل رسمي"). الرئيس التنفيذي فقط.
+    الهدف:
+    إنشاء سجل اللجنة الرسمي (committees + committee_members) من طلب التشكيل —
+    مصدر واحد يستخدمه مساران: اعتماد الرئيس التنفيذي للطلب المؤقت
+    (approve_request)، والإنشاء المباشر للجنة الدائمة عند ضغط "إنشاء"
+    (submit_request — قرار لاما 2026-12-03).
+
+    المدخلات:
+    - db: جلسة قاعدة البيانات (المعاملة يديرها المستدعي — لا commit هنا).
+    - request: طلب التشكيل المحمَّل بأعضائه المقترحين.
+
+    المخرجات: كائن Committee المضاف للجلسة (قبل flush/commit).
+
+    التأثيرات الجانبية: يضيف اللجنة وأعضاءها للجلسة (db.add) فقط.
+
+    قواعد العمل: رئيس اللجنة/أمين السر/عضو حسب chair_user_id وsecretary_user_id
+    بالطلب؛ النوع والتواريخ تُنسَخ كما هي من الطلب.
+
+    الأخطاء: NoResultFound لو أدوار اللجنة الثابتة (chair/member/secretary) غير موجودة.
     """
-    request = await _get_request_or_raise(db, request_id)
-
-    if request.status != CommitteeRequestStatus.pending_approval:
-        raise CommitteeRequestInvalidTransitionError(
-            "لا يمكن اعتماد طلب ليس بانتظار الاعتماد"
-        )
-
-    request.status = CommitteeRequestStatus.approved
-
     # دور "رئيس اللجنة"/"عضو اللجنة" الثابتان (committee_role_slug — راجعي
     # db/migrations/0016 وapp/models/role.py) — يُمنحان هنا تلقائيًا حسب
     # chair_user_id، وليس عبر أي اختيار يدوي؛ عضو واحد رئيس، البقية أعضاء
@@ -715,6 +755,27 @@ async def approve_request(
         secretary_user_id=request.secretary_user_id,
     )
     db.add(committee)
+    return committee
+
+
+async def approve_request(
+    db: AsyncSession, *, actor: User, request_id: uuid.UUID
+) -> CommitteeFormationRequest:
+    """
+    pending_approval → approved (RF-COM-500 / Use Case #6). ينشئ سجل
+    committees وcommittee_members تلقائيًا من الأعضاء المقترحين اللحظيين
+    (BRS ص12: "فتتشكل اللجنة بشكل رسمي"). الرئيس التنفيذي فقط.
+    """
+    request = await _get_request_or_raise(db, request_id)
+
+    if request.status != CommitteeRequestStatus.pending_approval:
+        raise CommitteeRequestInvalidTransitionError(
+            "لا يمكن اعتماد طلب ليس بانتظار الاعتماد"
+        )
+
+    request.status = CommitteeRequestStatus.approved
+
+    await _create_committee_from_request(db, request)
 
     await audit_service.log_action(
         db,
@@ -939,6 +1000,14 @@ async def update_committee(
         raise ValueError("تاريخ البداية والنهاية مطلوبان")
     if new_end <= new_start:
         raise ValueError("تاريخ نهاية عمل اللجنة يجب أن يكون بعد تاريخ البداية")
+    # قرار لاما 2026-12-03: المؤقتة تنتهي بنهاية مدتها بلا أي تمديد — تعديل
+    # الفترة هنا لا يقدر يأخّر نهايتها (تصحيح التواريخ للأبكر مسموح).
+    if (
+        not committee.is_permanent
+        and committee.end_date is not None
+        and new_end > committee.end_date
+    ):
+        raise ValueError("اللجنة المؤقتة لا يمكن تمديدها — تنتهي بنهاية مدتها")
 
     if new_start != committee.start_date or new_end != committee.end_date:
         await _assert_no_linked_items_outside_period(
