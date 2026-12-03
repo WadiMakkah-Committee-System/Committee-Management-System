@@ -794,8 +794,13 @@ async def notify_committee_request_approved(
     )
 
 
-async def notify_committee_created(committee: Committee) -> None:
+async def notify_committee_created(committee: Committee, *, member_emails: list[str] | None = None) -> None:
     """
+    member_emails (إصلاح 2026-12-03): بريد الأعضاء يُمرَّر جاهزًا من المستدعي
+    (من proposed_members المحمَّلين بالطلب) — committee.members غير محمَّلة
+    على مسار الطلب (raiseload)، فكان هذا البريد يفشل بصمت داخل run_detached.
+    None = الرجوع لـcommittee.members (للمستدعين اللي يحمّلونها فعليًا).
+
     تحديث 2026-09-16 (طلب لاما): بريد إلكتروني لكل أعضاء اللجنة فور
     اعتماد طلب تشكيلها فعليًا وإنشائها — بخلاف notify_committee_request_approved
     أعلاه (تلك تُخطر صاحب الطلب فقط، بالإشعار الداخلي فقط). بريد فقط
@@ -813,7 +818,8 @@ async def notify_committee_created(committee: Committee) -> None:
             f"{committee.end_date.strftime('%Y-%m-%d')}</p>"
         )
     )
-    await send_email(to=_committee_member_emails(committee), subject=subject, html_body=body)
+    recipients = member_emails if member_emails is not None else _committee_member_emails(committee)
+    await send_email(to=recipients, subject=subject, html_body=body)
 
 
 async def notify_committee_request_rejected(

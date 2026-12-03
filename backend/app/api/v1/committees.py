@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background import run_detached
 from app.core.dependencies import CurrentUser, require_permission
 from app.db.session import get_db
+from app.models.committee_request import CommitteeRequestStatus
 from app.models.role import BROAD_SCOPES
 from app.schemas.committee import (
     CommitteeCapabilitiesOut,
@@ -207,7 +208,7 @@ async def submit_committee_request(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> CommitteeFormationRequestOut:
-    """RF-COM-300: إرسال الطلب من الادمن للمكتب التنفيذي (draft → submitted)."""
+    """RF-COM-300: إرسال الطلب المؤقت للمكتب التنفيذي (draft → submitted)، أو إنشاء اللجنة الدائمة مباشرة (→ approved)."""
     try:
         request = await committee_service.submit_request(
             db, actor=current_user, request_id=request_id
@@ -218,11 +219,21 @@ async def submit_committee_request(
         CommitteeRequestInvalidTransitionError,
     ) as exc:
         raise _handle_errors(exc) from exc
-    run_detached(
-        notification_service.notify_committee_request_submitted(
-            request, actor_user_id=current_user.user_id
+    if request.status == CommitteeRequestStatus.approved:
+        # لجنة دائمة أُنشئت مباشرة (قرار 2026-12-03) — لا مكتب ولا اعتماد،
+        # فقط بريد تشكيل اللجنة لأعضائها (نفس ما يُرسل بعد الاعتماد).
+        run_detached(
+            notification_service.notify_committee_created(
+                request.committee,
+                member_emails=[m.email for m in request.proposed_members if m.email],
+            )
         )
-    )
+    else:
+        run_detached(
+            notification_service.notify_committee_request_submitted(
+                request, actor_user_id=current_user.user_id
+            )
+        )
     return CommitteeFormationRequestOut.model_validate(request)
 
 
@@ -339,7 +350,12 @@ async def approve_committee_request(
     # تحديث 2026-09-16 (طلب لاما): بريد لكل أعضاء اللجنة نفسها (وليس فقط
     # صاحب الطلب أعلاه) — request.committee محمَّلة فعليًا هنا (راجعي
     # populate_existing=True بـcommittee_service._load_request).
-    run_detached(notification_service.notify_committee_created(request.committee))
+    run_detached(
+        notification_service.notify_committee_created(
+            request.committee,
+            member_emails=[m.email for m in request.proposed_members if m.email],
+        )
+    )
     return CommitteeFormationRequestOut.model_validate(request)
 
 

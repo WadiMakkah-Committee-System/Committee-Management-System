@@ -116,7 +116,7 @@ async def test_membership_changes_forbidden_without_permission(
     assert (await client.post(f"/api/v1/committees/{committee_id}/extend", json={"end_date": "2030-01-01"}, headers=admin)).status_code == 403
 
 
-async def test_temporary_committee_members_locked_but_extendable(
+async def test_temporary_committee_members_and_period_locked(
     client: AsyncClient, auth_headers, roles_by_name: dict[str, str]
 ) -> None:
     actors = await _setup_actors(client, auth_headers, roles_by_name)
@@ -131,8 +131,13 @@ async def test_temporary_committee_members_locked_but_extendable(
     assert blocked.status_code == 400
     assert "الدائمة" in blocked.json()["detail"]
 
+    # قرار لاما 2026-12-03: المؤقتة تنتهي بنهاية مدتها بلا أي تمديد.
     extended = await client.post(f"/api/v1/committees/{committee_id}/extend", json={"end_date": "2027-03-01"}, headers=office)
-    assert extended.status_code == 200, extended.text
+    assert extended.status_code == 400, extended.text
+    assert "المؤقتة" in extended.json()["detail"]
+    caps = await client.get(f"/api/v1/committees/{committee_id}/capabilities", headers=office)
+    assert caps.status_code == 200, caps.text
+    assert caps.json()["can_extend"] is False
 
 
 async def test_split_permissions_backfilled_from_source_codes() -> None:
