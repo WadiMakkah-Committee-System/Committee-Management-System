@@ -40,3 +40,5 @@ hijridate==2.6.0
 # ميزات خاصة بـ Postgres: UUID, ENUM, JSONB, Partial Unique Index)
 pytest==8.3.3
 pytest-asyncio==0.24.0
+# Module boundaries check (phase 0, 2026-12-02): core must not import app.modules. See .importlinter
+import-linter==2.1

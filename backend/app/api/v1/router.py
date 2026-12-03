@@ -51,3 +51,10 @@ api_router.include_router(tasks.router)
 api_router.include_router(tickets.router)
 api_router.include_router(notifications.router)
 api_router.include_router(dashboard.router)
+
+# الوحدات القابلة للتفعيل والإيقاف (المرحلة 0 — 2026-12-02): آخر خطوة دائمًا،
+# بعد كل راوترات النواة. الوحدات غير المفعلة لا تُستورد ولا تُسجَّل مساراتها.
+# راجعي app/core/modules/registry.py.
+from app.core.modules.registry import load_modules  # noqa: E402
+
+load_modules(api_router)

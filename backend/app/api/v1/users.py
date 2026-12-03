@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background import run_detached
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, require_permission
+from app.core.modules.registry import enabled_modules
 from app.db.session import get_db
 from app.models.role import DEPARTMENT_SCOPES
 from app.models.user import User, UserStatus
@@ -210,6 +211,7 @@ async def build_my_profile(db: AsyncSession, user: User) -> UserDetailOut:
     data["permissions"] = sorted(user.permission_codes)
     data["permission_scopes"] = user.permission_scopes
     data.update(await user_service.load_profile_extras(db, user_id=user.user_id))
+    data["enabled_modules"] = enabled_modules()
     return UserDetailOut.model_validate(data)
 
 

@@ -37,10 +37,11 @@ role_permission_links مباشرة، صف بصف، مع نطاق كل واحدة
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func, or_
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.modules import registry as module_registry
 from app.db.base import Base
 
 #: نطاقات الوصول المدعومة حاليًا — راجعي db/migrations/0014 للتفاصيل
@@ -79,9 +80,30 @@ class Permission(Base):
     # بالواجهة (تبويب "أدوار اللجان" المنفصل) — لا يُستخدم بمنطق الفحص
     # الفعلي بالباك-إند (ذاك يعتمد على كود الصلاحية وعضوية اللجنة مباشرة).
     kind: Mapped[str] = mapped_column(String(20), nullable=False, server_default="system")
+    # الوحدات القابلة للتفعيل (migration 0053): NULL = صلاحية نواة (كل
+    # الصلاحيات الحالية). غير ذلك = مفتاح الوحدة المالكة، والصلاحية تُخفى
+    # وتتعطل ما لم تكن الوحدة مفعلة (راجعي app/core/modules/registry.py).
+    module_key: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+    @property
+    def is_active(self) -> bool:
+        """هل الصلاحية فعّالة الآن؟ (نواة دائمًا، ووحدة فقط إذا كانت مفعلة) — بلا استعلام."""
+        return module_registry.is_permission_active(self.module_key)
+
+    @classmethod
+    def active_clause(cls):
+        """
+        الهدف: شرط SQL يقصر الاستعلام على الصلاحيات الفعّالة فقط.
+        المخرجات: تعبير SQLAlchemy يُمرَّر لـ .where(...).
+        ملاحظة أداء: ENABLED_MODULES ثابتة في الذاكرة، فالشرط لا يضيف استعلامًا.
+        """
+        enabled = module_registry.enabled_modules()
+        if not enabled:
+            return cls.module_key.is_(None)
+        return or_(cls.module_key.is_(None), cls.module_key.in_(enabled))
 
 
 class RolePermission(Base):
@@ -152,12 +174,18 @@ class Role(Base):
 
     @property
     def permission_codes(self) -> set[str]:
-        return {link.permission.code for link in self.role_permission_links}
+        # صلاحيات وحدة غير مفعلة تُتجاهل هنا (تبقى محفوظة بقاعدة البيانات) —
+        # راجعي Permission.is_active وmigration 0053.
+        return {link.permission.code for link in self.role_permission_links if link.permission.is_active}
 
     @property
     def permission_scopes(self) -> dict[str, str]:
         """{كود_الصلاحية: نطاقها} لهذا الدور — كود غير موجود هنا = الدور لا يملكه إطلاقًا."""
-        return {link.permission.code: link.scope for link in self.role_permission_links}
+        return {
+            link.permission.code: link.scope
+            for link in self.role_permission_links
+            if link.permission.is_active
+        }
 
     def scope_for(self, *codes: str) -> str | None:
         """

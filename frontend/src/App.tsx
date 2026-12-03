@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
+import { moduleRoutesFor, useEnabledModules } from '@/modules/registry'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
@@ -169,6 +170,8 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
 }
 
 function App() {
+  // الوحدات القابلة للتفعيل (المرحلة 1): صفحات الوحدات المفعلة فقط — فارغة إذا لم تُفعَّل وحدة.
+  const moduleRoutes = moduleRoutesFor(useEnabledModules())
   // الشاشة الافتتاحية: مرة واحدة لكل جلسة، وفقط لزائر غير مسجّل الدخول
   // (قبل صفحة تسجيل الدخول) — المستخدم المسجّل يدخل مباشرة بلا انتظار.
   const hasToken = useAuthStore((s) => !!s.accessToken)
@@ -236,6 +239,13 @@ function App() {
               <Route path="/committees/approved" element={<CommitteesPage />} />
               <Route path="/committees/approved/:committeeId" element={<CommitteeDetailPage />} />
             </Route>
+
+            {/* صفحات الوحدات المفعلة (src/modules/registry.ts) — لا شيء إذا لم تُفعَّل وحدة */}
+            {moduleRoutes.map(({ path, element: ModulePage, anyPermission }) => (
+              <Route key={path} element={<ProtectedRoute anyPermission={anyPermission} />}>
+                <Route path={path} element={<ModulePage />} />
+              </Route>
+            ))}
 
             {/* راوت البحث الذكي بصلاحية منفصلة (documents.search_all_agent) — قبل
                 راوت /documents/:documentId عشان ما يتلخبط الترتيب مع مسار

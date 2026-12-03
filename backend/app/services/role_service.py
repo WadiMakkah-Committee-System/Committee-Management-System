@@ -32,15 +32,21 @@ from app.services import audit_service
 
 
 async def list_permissions(db: AsyncSession) -> list[Permission]:
-    """كتالوج الصلاحيات الكامل (كل الأقسام التسعة) — لعرضه كـ Checkboxes."""
-    result = await db.execute(select(Permission).order_by(Permission.sort_order))
+    """كتالوج الصلاحيات الكامل (كل الأقسام التسعة) — لعرضه كـ Checkboxes.
+    صلاحيات الوحدات غير المفعلة لا تظهر (migration 0053)."""
+    result = await db.execute(
+        select(Permission).where(Permission.active_clause()).order_by(Permission.sort_order)
+    )
     return list(result.scalars().all())
 
 
 async def _permissions_by_codes(db: AsyncSession, codes: list[str]) -> list[Permission]:
     if not codes:
         return []
-    result = await db.execute(select(Permission).where(Permission.code.in_(codes)))
+    # صلاحية وحدة غير مفعلة تُعامل كغير معروفة (لا يمكن منحها) — migration 0053.
+    result = await db.execute(
+        select(Permission).where(Permission.code.in_(codes), Permission.active_clause())
+    )
     found = list(result.scalars().all())
     found_codes = {p.code for p in found}
     unknown = set(codes) - found_codes
@@ -76,6 +82,11 @@ async def _sync_role_permissions(
     existing_links = {link.permission.code: link for link in role.role_permission_links}
 
     for code, link in list(existing_links.items()):
+        # ربط صلاحية وحدة غير مفعلة يبقى كما هو (خامل): الواجهة لا تعرضه
+        # أصلًا، فغيابه من القائمة المرسلة لا يعني أن المستخدم ألغاه.
+        # بهذا تعود صلاحيات الأدوار كما كانت عند إعادة تفعيل الوحدة.
+        if not link.permission.is_active:
+            continue
         if code not in permissions_by_code:
             role.role_permission_links.remove(link)
 
