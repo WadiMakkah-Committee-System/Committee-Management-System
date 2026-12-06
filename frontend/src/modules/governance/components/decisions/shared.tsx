@@ -79,7 +79,7 @@ export function TargetChecklist({ targets, selected, onToggle, error }: TargetCh
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="mb-1 text-sm font-medium text-text-primary">
-        إلى (جهة أو أكثر)<span className="text-danger"> *</span>
+        إلى<span className="text-danger"> *</span>
       </legend>
       {targets.length === 0 ? (
         <p className="rounded-sm bg-bg-app px-3 py-2 text-xs text-text-muted">

@@ -40,6 +40,7 @@ from app.models.committee import Committee, committee_members
 from app.models.decision import Decision, DecisionClassification, DecisionStatus
 from app.models.document import Document, DocumentLink
 from app.models.meeting import Meeting
+from app.models.role import Role
 from app.models.user import User, UserStatus
 from app.modules.governance import access, decision_access
 from app.modules.governance.decision_models import (
@@ -209,6 +210,29 @@ async def _counts(db: AsyncSession, ids: list[uuid.UUID]) -> tuple[dict, dict]:
     return replies, files
 
 
+# صفة المرسل حسب دوره في لجنة القرار. الاسمان الأساسيان مختصران مثل ما يقولها الناس،
+# وأي دور ثاني يظهر باسمه في شاشة الأدوار.
+_SENDER_ROLE_LABELS = {"chair": "رئيس اللجنة", "secretary": "أمين السر"}
+
+
+async def _sender_role(db: AsyncSession, committee_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+    row = (await db.execute(
+        select(Role.committee_role_slug, Role.name)
+        .join(committee_members, committee_members.c.committee_role_id == Role.role_id)
+        .where(committee_members.c.committee_id == committee_id, committee_members.c.user_id == user_id)
+    )).first()
+    if row is None:
+        return None
+    return _SENDER_ROLE_LABELS.get(row.committee_role_slug or "", row.name)
+
+
+def _sender_text(role: str | None, name: str | None) -> str:
+    """للإشعار: "أمين السر نورة" أو الاسم بس إذا ما له صفة في اللجنة."""
+    if not name:
+        return role or ""
+    return f"{role} {name}" if role else name
+
+
 def _out(a: GovDecisionAssignment, scope, briefs, names, secretaries, counts) -> dict:
     replies, files = counts
     return dict(
@@ -217,6 +241,7 @@ def _out(a: GovDecisionAssignment, scope, briefs, names, secretaries, counts) ->
         from_entity=GovEntityBrief.model_validate(a.from_entity),
         to_entity=GovEntityBrief.model_validate(a.to_entity),
         sender=_person(a.created_by, names),
+        sender_role=a.sender_role,
         responsible=_person(_responsible_id(a.to_entity, secretaries), names),
         note=a.note,
         status=a.status,
@@ -438,6 +463,7 @@ async def create_assignments(
             decision_ids = [decision.decision_id]
             pairs = [(decision.decision_id, t) for t in payload.to_entity_ids]
 
+        sender_role = await _sender_role(db, payload.committee_id, actor.user_id)
         created: list[GovDecisionAssignment] = []
         for decision_id, to_entity_id in pairs:
             assignment = GovDecisionAssignment(
@@ -446,6 +472,7 @@ async def create_assignments(
                 to_entity_id=to_entity_id,
                 note=payload.note,
                 created_by=actor.user_id,
+                sender_role=sender_role,
             )
             db.add(assignment)
             created.append(assignment)
@@ -496,7 +523,7 @@ async def create_assignments(
                 assignment_id=assignment.assignment_id,
                 event_type="gov_decision_assigned",
                 title=f"قرار مسند من {assignment.from_entity.name_ar}: {brief.title}",
-                body=f"أُسند إلى {assignment.to_entity.name_ar}.",
+                body=f"أرسله {_sender_text(assignment.sender_role, actor.full_name)} — إلى {assignment.to_entity.name_ar}.",
                 actor_user_id=actor.user_id,
             )
         )

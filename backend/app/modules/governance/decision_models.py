@@ -52,6 +52,8 @@ class GovDecisionAssignment(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="RESTRICT"), nullable=False
     )
+    # صفة المرسل في لجنته وقت الإرسال (مثل "أمين السر"). ثابتة بعد الإرسال.
+    sender_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

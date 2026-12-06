@@ -19,6 +19,7 @@ import { cn, formatDate } from '@/lib/utils'
 import { useDecisionAssignOptions, useDecisionAssignments, useMyDecisionShares } from '../../hooks'
 import type { GovDecisionAssignment, GovShare } from '../../types'
 import { AssignDecisionModal } from '../../components/decisions/AssignDecisionModal'
+import { senderText } from '../../components/decisions/utils'
 
 type Side = 'incoming' | 'outgoing'
 type Row = { kind: 'assignment'; item: GovDecisionAssignment } | { kind: 'share'; item: GovShare }
@@ -130,6 +131,9 @@ function AssignmentRow({ item, onOpen }: { item: GovDecisionAssignment; onOpen: 
         <span className="truncate text-sm font-semibold text-text-primary">{item.decision.title}</span>
         <span className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
           <span className="rounded-xs bg-info-bg px-1.5 py-0.5 font-semibold text-info">من: {item.from_entity.name_ar}</span>
+          {item.sender && (
+            <span className="text-text-secondary">{senderText(item.sender_role, item.sender.full_name)}</span>
+          )}
           <ArrowLeft size={12} />
           <span>
             إلى: <b className="text-text-secondary">{item.to_entity.name_ar}</b>

@@ -330,6 +330,9 @@ async def test_assign_existing_and_new(client, gov_client, auth_headers, roles_b
     assert len(body["created"]) == 4 and body["skipped"] == 0
     assert all(a["attachments_count"] == 1 and a["note"] == "للتنفيذ" and a["status"] == "todo" for a in body["created"])
     assert {a["my_side"] for a in body["created"]} == {"outgoing"}
+    # صفة المرسل في لجنته تنحفظ مع الإسناد وتظهر مع اسمه.
+    assert {a["sender_role"] for a in body["created"]} == {"أمين السر"}
+    assert all(a["sender"]["full_name"] for a in body["created"])
 
     # التكرار: الكل مكرر ⇐ 409، وجزء مكرر ⇐ يتخطى ويرجع العدد.
     dup = await _assign(gov_client, w, w["board_sec"], decision_ids=[d1], to=[w["invest"]])
@@ -341,6 +344,7 @@ async def test_assign_existing_and_new(client, gov_client, auth_headers, roles_b
     new = await _assign(gov_client, w, w["board_chair"], new={"title": "قرار جديد من الإسناد"}, to=[w["ceo"]])
     assert new.status_code == 201, new.text
     new_id = new.json()["new_decision_id"]
+    assert new.json()["created"][0]["sender_role"] == "رئيس اللجنة"
     core = await client.get(f"/api/v1/decisions/{new_id}", headers=w["board_mem"])
     assert core.status_code == 200 and core.json()["status"] == "approved" and core.json()["classification"] == "final"
     assert core.json()["start_date"] is None

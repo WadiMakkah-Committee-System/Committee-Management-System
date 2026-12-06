@@ -14,6 +14,11 @@ export function downloadBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(url)
 }
 
+/** "أمين السر: نورة" — أو الاسم بس إذا ما له صفة في لجنته. */
+export function senderText(role: string | null | undefined, name: string): string {
+  return role ? `${role}: ${name}` : name
+}
+
 /** نص فترة التنفيذ، أو "بدون تاريخ" إذا التاريخان فاضيين. */
 export function decisionDatesText(start: string | null, end: string | null): string {
   if (!start && !end) return 'بدون تاريخ'

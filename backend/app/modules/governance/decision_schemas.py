@@ -143,6 +143,7 @@ class GovDecisionAssignmentOut(BaseModel):
     from_entity: GovEntityBrief
     to_entity: GovEntityBrief
     sender: GovPersonBrief | None
+    sender_role: str | None = None  # صفته في لجنته وقت الإرسال، مثل "أمين السر"
     responsible: GovPersonBrief | None
     note: str | None
     status: AssignmentStatus

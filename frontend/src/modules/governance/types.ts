@@ -173,6 +173,8 @@ export interface GovDecisionAssignment {
   from_entity: GovEntityBrief
   to_entity: GovEntityBrief
   sender: GovPerson | null
+  /** صفة المرسل في لجنته وقت الإرسال، مثل "أمين السر". */
+  sender_role: string | null
   responsible: GovPerson | null
   note: string | null
   status: GovAssignmentStatus

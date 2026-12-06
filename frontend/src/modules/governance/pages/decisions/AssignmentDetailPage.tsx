@@ -44,7 +44,7 @@ import {
 } from '../../hooks'
 import { GOV_DECISION_LIMITS, type GovAssignmentEvent, type GovAssignmentStatus, type GovReply } from '../../types'
 import { FilePicker } from '../../components/decisions/shared'
-import { decisionDatesText, downloadBlob } from '../../components/decisions/utils'
+import { decisionDatesText, downloadBlob, senderText } from '../../components/decisions/utils'
 
 const EVENT_LABELS: Record<GovAssignmentEvent['event_type'], string> = {
   created: 'أُسند القرار',
@@ -182,7 +182,9 @@ export function AssignmentDetailPage() {
             <div className="rounded-sm border border-border-default p-3">
               <p className="text-[11px] text-text-muted">من</p>
               <p className="font-semibold text-text-primary">{assignment.from_entity.name_ar}</p>
-              <p className="text-xs text-text-secondary">{assignment.sender?.full_name ?? '—'}</p>
+              <p className="text-xs text-text-secondary">
+                {assignment.sender ? senderText(assignment.sender_role, assignment.sender.full_name) : '—'}
+              </p>
             </div>
             <ArrowLeft size={18} className="mx-auto hidden text-info sm:block" />
             <div className="rounded-sm border border-info/40 border-r-4 border-r-info p-3">

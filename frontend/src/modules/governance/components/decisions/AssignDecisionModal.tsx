@@ -2,7 +2,7 @@
  * الهدف: نافذة "إسناد قرار" (وحدة الحوكمة — DEC-ASG-FR-020..027).
  *
  * المسؤولية:
- * - طريقتان: "من قرارات اجتماع" (أختار الاجتماع ثم قراراته كـ checkbox) أو "قرار جديد"
+ * - طريقتان: "قرارات الاجتماع" (أختار الاجتماع ثم قراراته كـ checkbox) أو "قرار جديد"
  *   (اسم القرار وتاريخين اختياريين — ينحفظ قرارًا نهائيًا معتمدًا في اللجنة ثم يُسند).
  * - من صفحة القرار (preset): القرار مختار مسبقًا، ويختار الجهات بس.
  * - جهة أو أكثر، وملاحظة ومرفقات اختيارية تظهر في كل الإسنادات الناتجة.
@@ -176,7 +176,7 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
               <div role="tablist" aria-label="طريقة الإسناد" className="grid grid-cols-2 gap-1 rounded-sm border border-border-default p-1">
                 {(
                   [
-                    { key: 'meeting', label: 'من قرارات اجتماع', icon: CalendarClock, enabled: true },
+                    { key: 'meeting', label: 'قرارات الاجتماع', icon: CalendarClock, enabled: true },
                     { key: 'new', label: 'قرار جديد', icon: FilePlus2, enabled: !!committee?.can_create_new },
                   ] as const
                 ).map((m) => (

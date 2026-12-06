@@ -19,6 +19,7 @@ import { TaskStatusBadge } from '@/components/ui/StatusBadge'
 import { formatDate } from '@/lib/utils'
 import { useDecisionPanel } from '../../hooks'
 import { AssignDecisionModal } from './AssignDecisionModal'
+import { senderText } from './utils'
 import { ShareDecisionModal } from './ShareDecisionModal'
 
 export default function DecisionAssignPanel({ context }: { context?: Record<string, unknown> }) {
@@ -65,7 +66,7 @@ export default function DecisionAssignPanel({ context }: { context?: Record<stri
                 </Link>
                 <span className="flex items-center gap-2 text-text-muted">
                   <TaskStatusBadge status={a.status} />
-                  {a.sender?.full_name} · {formatDate(a.created_at)}
+                  {a.sender ? senderText(a.sender_role, a.sender.full_name) : ''} · {formatDate(a.created_at)}
                 </span>
               </li>
             ))}

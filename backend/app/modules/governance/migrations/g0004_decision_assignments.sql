@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS gov_decision_assignments (
     note            TEXT NULL,
     status          VARCHAR(20) NOT NULL DEFAULT 'todo',
     created_by      UUID NOT NULL REFERENCES users (user_id) ON DELETE RESTRICT,
+    -- صفة المرسل في لجنته وقت الإرسال (مثل "أمين السر") — تُحفظ ولا تتغير لو تغيّر دوره بعدين.
+    sender_role     VARCHAR(100) NULL,
     completed_at    TIMESTAMPTZ NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -128,6 +130,7 @@ BEGIN
        OR NEW.to_entity_id   IS DISTINCT FROM OLD.to_entity_id
        OR NEW.note           IS DISTINCT FROM OLD.note
        OR NEW.created_by     IS DISTINCT FROM OLD.created_by
+       OR NEW.sender_role    IS DISTINCT FROM OLD.sender_role
        OR NEW.created_at     IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = 'الإسناد لا يُعدَّل بعد إرساله (الحالة فقط)';
     END IF;
