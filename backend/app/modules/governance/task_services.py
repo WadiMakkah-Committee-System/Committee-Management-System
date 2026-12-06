@@ -8,6 +8,15 @@
 - list_tasks / get_task_detail: العرض حسب قواعد الرؤية (access.py).
 - update_status / add_reply / add_attachment / download_attachment.
 - كل عملية تُسجَّل في gov_task_events (مسار المهمة) + سجل التدقيق.
+- add_attachment (إضافة 2026-12، طلب لجين): كل مرفق يُحفظ مرتين إضافيًا —
+  (أ) GovTaskAttachment كما هو (التخزين والعرض داخل تفاصيل المهمة، بلا
+  تغيير)، (ب) وثيقة حقيقية بوحدة "إدارة الوثائق" (نفس نمط
+  app/services/task_service/attachments.py بالضبط) مربوطة عبر document_links
+  بـlinked_entity_type='gov_task_attachment' — فتظهر مرتّبة ضمن مرفقات
+  اللجنة (اللجنتين: المُسنِدة والمستلمة، أيّهما لجنة فعلًا) بصفحة الوثائق
+  العامة، دون المساس بجدول gov_task_attachments أو مساره الحالي إطلاقًا
+  (إضافي بحت). الرؤية مقصورة على اللجنة/اللجان (is_public=False دائمًا) —
+  نفس قيد الخصوصية المطبَّق على كل مرفقات اللجان الأخرى.
 
 قواعد العمل:
 1) المرسل يجب أن يكون عضوًا في اللجنة المُسنِدة ويملك gov.tasks.assign فيها.
@@ -23,14 +32,20 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background import run_detached
 from app.core import storage_client
 from app.models.committee import Committee
+from app.models.document import DocumentLink
 from app.models.user import User
 from app.modules.governance import access
+from app.modules.governance.task_schemas import GovEntityTaskBriefOut
+from app.services import document_service
+from app.services.committee_access import CommitteeAccess
+from app.services.meeting_service.errors import MeetingForbiddenError, MeetingNotFoundError
+from app.services.meeting_service.loading import load_committee
 from app.modules.governance.models import (
     GovEntity,
     GovEntityTask,
@@ -64,6 +79,12 @@ class GovTaskNotFound(Exception):
 
 class GovTaskForbidden(Exception):
     """المستخدم يرى المهمة لكنه لا يملك هذا الإجراء (403)."""
+
+
+# نوع ربط مرآة مرفقات مهام الجهات بوحدة الوثائق العامة — راجعي docstring
+# رأس الملف وadd_attachment أدناه. قيمة مستقلة تمامًا عن 'task_attachment'
+# (مرفقات مهام النواة) حتى لا تختلط القائمتان بأي استعلام.
+_DOC_LINK_TYPE = "gov_task_attachment"
 
 
 # ------------------------------------------------------------ helpers
@@ -231,6 +252,42 @@ async def create_task(db: AsyncSession, *, actor: User, payload: GovTaskCreate) 
 
 
 # ------------------------------------------------------------ read
+
+
+async def list_committee_entity_tasks_brief(
+    db: AsyncSession, *, actor: User, committee_id: uuid.UUID
+) -> list[GovEntityTaskBriefOut]:
+    """
+    الهدف: مهام الجهات (مُسندة من/إلى هذه اللجنة) لقسم "مهام" بصفحة الوثائق
+    > مرفقات اللجنة — تُدمَج بالواجهة مع committee_attachments_service.
+    list_committee_tasks_brief (مهام النواة العادية) بقائمة واحدة (طلب
+    لجين 2026-12: "مع بعض مو قسم جديد"). لهذا تتعمّد هذه الدالة إعادة
+    استخدام نفس بوابة tasks.view على اللجنة بالضبط (لا صلاحيات
+    gov.tasks.* الخاصة بالتصرف داخل المهمة — تلك غير ذات صلة هنا، مجرد
+    ظهور اسم المهمة ضمن مرفقات لجنتها).
+
+    المخرجات: فارغة دائمًا إن لم تكن هذه اللجنة جهة حوكمة أصلًا (لا
+    GovEntity لها) — أي لجنة عادية غير مرتبطة بوحدة الحوكمة لا تتأثر
+    إطلاقًا.
+    الأخطاء: MeetingNotFoundError (404) لجنة غير موجودة، MeetingForbiddenError (403).
+    """
+    committee = await load_committee(db, committee_id)
+    if not await CommitteeAccess(db, actor).has(committee, "tasks.view"):
+        raise MeetingForbiddenError("ليست لديك صلاحية عرض مهام هذه اللجنة")
+
+    entity_id = await db.scalar(select(GovEntity.entity_id).where(GovEntity.committee_id == committee_id))
+    if entity_id is None:
+        return []
+
+    rows = await db.execute(
+        select(GovEntityTask.task_id, GovEntityTask.title, GovEntityTask.status, GovEntityTask.created_at)
+        .where(or_(GovEntityTask.from_entity_id == entity_id, GovEntityTask.to_entity_id == entity_id))
+        .order_by(GovEntityTask.created_at.desc())
+    )
+    return [
+        GovEntityTaskBriefOut(task_id=r.task_id, title=r.title, status=r.status, created_at=r.created_at)
+        for r in rows.all()
+    ]
 
 
 async def list_tasks(db: AsyncSession, *, actor: User, side: str | None = None) -> list[GovTaskOut]:
@@ -433,6 +490,42 @@ async def add_attachment(
         await storage_client.delete_object(path)  # لا نترك ملفًا يتيمًا في التخزين
         raise
     await db.refresh(attachment)
+
+    # مرآة إضافية بوحدة الوثائق العامة (إضافي بحت — بعد نجاح الحفظ الأساسي
+    # أعلاه تمامًا، بمعاملة مستقلة): تُحفظ وثيقة حقيقية مرئية للجنة/اللجان
+    # الطرف فيها (المُسنِدة والمستلمة، أيّهما لجنة فعلًا)، فتظهر مرتّبة ضمن
+    # "مرفقات اللجنة" بصفحة الوثائق العامة. فشلها لا يفشّل رفع المرفق نفسه
+    # إطلاقًا — GovTaskAttachment أعلاه يبقى السجل الرسمي الوحيد الذي يعتمد
+    # عليه التنزيل والصلاحيات داخل المهمة.
+    committee_ids = {cid for cid in (task.from_entity.committee_id, task.to_entity.committee_id) if cid}
+    if committee_ids:
+        try:
+            document = await document_service.create_document(
+                db,
+                actor=actor,
+                title=file_name,
+                description=None,
+                category_id=None,
+                is_public=False,
+                department_ids=[],
+                committee_ids=list(committee_ids),
+                user_ids=[],
+                file_name=file_name,
+                mime_type=mime_type,
+                content=content,
+            )
+            db.add(
+                DocumentLink(
+                    document_id=document.document_id,
+                    linked_entity_type=_DOC_LINK_TYPE,
+                    linked_entity_id=task.task_id,
+                    linked_by=actor.user_id,
+                )
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
+
     names = await _names(db, {actor.user_id})
     return GovTaskAttachmentOut(
         attachment_id=attachment.attachment_id,

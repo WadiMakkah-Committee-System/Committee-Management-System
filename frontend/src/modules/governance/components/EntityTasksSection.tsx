@@ -73,13 +73,13 @@ export default function EntityTasksSection() {
                   activeSide === s ? 'bg-info text-white' : 'text-text-muted hover:text-text-primary',
                 )}
               >
-                {s === 'incoming' ? 'واردة لجهتي' : 'صادرة من لجنتي'} ({bySide[s].length})
+                {s === 'incoming' ? 'الوارد' : 'الصادر'} ({bySide[s].length})
               </button>
             ))}
           </div>
           {options.length > 0 && (
             <Button size="sm" icon={<Send size={14} />} onClick={() => setAssignOpen(true)}>
-              إسناد لجهة
+              إسناد مهمة
             </Button>
           )}
         </div>

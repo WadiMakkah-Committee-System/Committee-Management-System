@@ -35,6 +35,26 @@ export async function fetchAttachmentCommitteeTasks(committeeId: string): Promis
   return data
 }
 
+/**
+ * مهام الجهات (وحدة الحوكمة) المرتبطة بهذه اللجنة — تُدمَج بالواجهة مع
+ * fetchAttachmentCommitteeTasks أعلاه بقائمة واحدة (طلب لجين 2026-12:
+ * "مع بعض مو قسم جديد"). شكل الحقول مطابق لـCommitteeAttachmentsTask
+ * تمامًا (task_id/title/status/created_at) فنعيد استخدام نفس النوع.
+ * فارغة بصمت (لا خطأ بالواجهة) إذا كانت وحدة الحوكمة معطّلة (404) أو
+ * هذه اللجنة ليست جهة حوكمة أصلًا — في الحالتين لا داعي لإزعاج المستخدم
+ * بحالة خطأ لمجرد عدم وجود مهام جهات لهذي اللجنة.
+ */
+export async function fetchAttachmentCommitteeGovTasks(committeeId: string): Promise<CommitteeAttachmentsTask[]> {
+  try {
+    const { data } = await apiClient.get<CommitteeAttachmentsTask[]>(
+      `/governance/tasks/by-committee/${committeeId}`,
+    )
+    return data
+  } catch {
+    return []
+  }
+}
+
 /** بعد اختيار "مرفقات القرارات": أسماء قرارات اللجنة فقط. */
 export async function fetchAttachmentCommitteeDecisions(committeeId: string): Promise<CommitteeAttachmentsDecision[]> {
   const { data } = await apiClient.get<CommitteeAttachmentsDecision[]>(
