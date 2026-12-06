@@ -274,6 +274,16 @@ class MeetingAttachmentPermissionsOut(BaseModel):
     can_delete: bool
 
 
+class SchedulableCommitteesOut(BaseModel):
+    """GET /meetings/schedulable-committees — اللجان التي يملك المستخدم فيها
+    meetings.schedule عبر دور اللجنة تحديدًا (رئيس/عضو) — راجعي
+    meeting_service.access.schedulable_committee_ids للتفاصيل الكاملة
+    (إصلاح بلاغ لجين 2026-12: زر إنشاء اجتماع لا يظهر لأمين سر مُنح
+    الصلاحية من شاشة الأدوار والصلاحيات)."""
+
+    committee_ids: list[uuid.UUID]
+
+
 class MeetingAttendanceSessionOut(BaseModel):
     """رد POST /meetings/{id}/attendance — معرّف الجلسة للنبضات والخروج."""
 

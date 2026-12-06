@@ -21,6 +21,7 @@ import {
   useDeleteMeeting,
   useMeetings,
   usePrefetchMeeting,
+  useSchedulableCommitteeIds,
 } from '@/hooks/useMeetings'
 import { useAuthStore } from '@/store/authStore'
 import { Card } from '@/components/ui/Card'
@@ -123,6 +124,7 @@ export function MeetingsPage() {
   const user = useAuthStore((s) => s.user)
   const { data: meetings, isLoading, isError, refetch } = useMeetings()
   const { data: committees } = useCommittees()
+  const { data: schedulableCommitteeIds } = useSchedulableCommitteeIds()
   const createWithFilesMutation = useCreateMeetingWithAttachments()
   const deleteMutation = useDeleteMeeting()
   const { showToast } = useToast()
@@ -172,8 +174,18 @@ export function MeetingsPage() {
     if (!committees || !user) return []
     const notEnded = committees.filter((c) => c.lifecycle_state !== 'ended')
     if (scopeFor(user, 'meetings.schedule') === 'all') return notEnded
-    return notEnded.filter((c) => c.chair_user_id === user.user_id)
-  }, [committees, user])
+    // إصلاح بلاغ لجين 2026-12: قبل هذا التعديل كان الفحص هنا يقتصر على
+    // chair_user_id فقط — فعضو (غير رئيس) مُنح meetings.schedule من شاشة
+    // الأدوار والصلاحيات على مستوى دور اللجنة (أمين سر مثلًا) لا يظهر له
+    // الزر رغم أن الباك-إند كان سيقبل طلبه فعليًا. useSchedulableCommitteeIds
+    // يجلب هذه الصلاحية بنفس مصدر الحقيقة الذي يفحصه الباك-إند تمامًا
+    // (CommitteeAccess.committee_ids_with_code — راجعي GET
+    // /meetings/schedulable-committees). schedulableCommitteeIds قد تكون
+    // undefined لحظيًا قبل اكتمال التحميل — Set فارغ حينها (لا يُسقط أي
+    // لجنة كانت ستظهر أصلًا عبر chair_user_id).
+    const grantedIds = new Set(schedulableCommitteeIds ?? [])
+    return notEnded.filter((c) => c.chair_user_id === user.user_id || grantedIds.has(c.committee_id))
+  }, [committees, user, schedulableCommitteeIds])
 
   const canCreateAnyMeeting = chairableCommittees.length > 0
 

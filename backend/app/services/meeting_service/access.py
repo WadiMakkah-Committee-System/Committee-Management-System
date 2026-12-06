@@ -21,6 +21,7 @@ from app.models.committee import Committee, committee_members
 from app.models.role import DEPARTMENT_SCOPES, Permission, RolePermission
 from app.models.user import User
 from app.services import committee_service
+from app.services.committee_access import CommitteeAccess
 from app.services.meeting_service.errors import MeetingForbiddenError
 
 
@@ -101,3 +102,19 @@ async def _committee_ids_with_committee_role_code(
     )
     result = await db.execute(stmt)
     return set(result.scalars().all())
+
+
+async def schedulable_committee_ids(db: AsyncSession, actor: User) -> set[uuid.UUID]:
+    """
+    اللجان التي يملك فيها actor صلاحية meetings.schedule عبر دور اللجنة
+    تحديدًا (رئيس/عضو) — بمعزل عن نطاق System Role 'all' (الواجهة تتعامل
+    معه بعرض كل اللجان، راجعي MeetingsPage.tsx chairableCommittees).
+
+    إصلاح بلاغ لجين 2026-12: زر "اجتماع جديد" كان لا يظهر لأمين سر مُنِح
+    صلاحية meetings.schedule صراحة من شاشة "الأدوار والصلاحيات" على مستوى
+    دور اللجنة — الفرونت كان يفحص فقط chair_user_id ونطاق النظام الكلي
+    (scopeFor 'all')، متجاهلاً منح دور اللجنة نفسه تمامًا رغم أن الباك-إند
+    (_has_access أعلاه) يتحقق منه بشكل صحيح أصلًا عند الإنشاء الفعلي — أي
+    كان الزر يختفي رغم أن الطلب نفسه كان سينجح لو وصل للباك-إند.
+    """
+    return await CommitteeAccess(db, actor).committee_ids_with_code("meetings.schedule")
