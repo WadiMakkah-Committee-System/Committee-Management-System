@@ -71,6 +71,12 @@ async def semantic_search(
         # (إعادة هيكلة 2026-10-24، راجعي document_service/loading.py).
         .options(*document_service.document_options(with_content=True))
     )
+    # دفاع إضافي (الحالة الفعلية: مرفقات مهام الجهات لا تولَّد لها embedding
+    # إطلاقًا حاليًا — بلا توليد = لن تُطابَق هنا أصلًا بأي حال، تمامًا مثل كل
+    # مرفقات الاجتماعات/المهام/القرارات بالنواة. هذا الشرط احتياطي صريح لا
+    # يغيّر سلوكًا فعليًا الآن، تحسبًا لإضافة توليد embedding لهذه المرفقات
+    # مستقبلًا بلا نسيان قيد تعطيل الوحدة حينها).
+    stmt = document_service._exclude_disabled_governance_documents(stmt)
     result = await db.execute(stmt)
     candidates = list(result.scalars().unique().all())
 

@@ -49,6 +49,7 @@ from app.services.document_service.categories import (
 from app.services.document_service.documents import (
     DocumentScopeFilter,
     _assert_single_visibility_category,
+    _exclude_disabled_governance_documents,
     create_document,
     delete_document,
     download_document,
@@ -69,6 +70,7 @@ __all__ = [
     "DocumentValidationError",
     "DocumentViewer",
     "_assert_single_visibility_category",
+    "_exclude_disabled_governance_documents",
     "can_view_document",
     "create_category",
     "create_document",
