@@ -28,6 +28,7 @@ from app.schemas.meeting import (
     MeetingListItem,
     MeetingOut,
     MeetingUpdate,
+    SchedulableCommitteesOut,
 )
 from app.services import meeting_service, notification_service, user_service
 
@@ -230,6 +231,25 @@ async def list_meetings(
         MeetingListItem.model_validate(meeting).model_copy(update={"participant_count": count})
         for meeting, count in rows
     ]
+
+
+@router.get("/schedulable-committees", response_model=SchedulableCommitteesOut)
+async def schedulable_committees(
+    current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> SchedulableCommitteesOut:
+    """
+    اللجان التي يملك فيها المستخدم صلاحية meetings.schedule عبر دور اللجنة
+    تحديدًا (رئيس/عضو) — تكمّل فحص الفرونت الحالي (نطاق النظام 'all' أو
+    chair_user_id) بصلاحية دور اللجنة الممنوحة فعليًا (مثال: أمين سر مُنح
+    الصلاحية من شاشة الأدوار والصلاحيات). راجعي
+    meeting_service.access.schedulable_committee_ids وMeetingsPage.tsx
+    chairableCommittees لتفاصيل الإصلاح الكامل (بلاغ لجين 2026-12).
+
+    قبل مسار /{meeting_id} عمدًا — وإلا يلتقطه FastAPI كمعرّف اجتماع (نص
+    غير صالح كـUUID فيفشل التحقق بدل تنفيذ هذا المسار).
+    """
+    committee_ids = await meeting_service.schedulable_committee_ids(db, current_user)
+    return SchedulableCommitteesOut(committee_ids=list(committee_ids))
 
 
 @router.get("/{meeting_id}", response_model=MeetingOut)

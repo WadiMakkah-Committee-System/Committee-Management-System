@@ -48,6 +48,20 @@ export function useMeetings() {
 }
 
 /**
+ * اللجان التي يملك فيها المستخدم meetings.schedule عبر دور اللجنة (رئيس/
+ * عضو) — راجعي MeetingsPage.tsx chairableCommittees لتفاصيل الإصلاح
+ * الكامل (بلاغ لجين 2026-12). staleTime دقيقة: نفس منطق
+ * useGovAssignOptions (صلاحيات لا تتغيّر كل لحظة).
+ */
+export function useSchedulableCommitteeIds() {
+  return useQuery({
+    queryKey: ['meetings', 'schedulable-committees'] as const,
+    queryFn: meetingsApi.fetchSchedulableCommitteeIds,
+    staleTime: 60_000,
+  })
+}
+
+/**
  * تعديل لاما 2026-09-06: إضافة refetchIntervalMs اختياري — تستخدمه غرفة
  * الاجتماع (MeetingRoom.tsx) فقط لاكتشاف انتهاء وقت الاجتماع
  * (status → finished بالباك-إند، تحويل كسول بلا Scheduler منفصل — راجعي

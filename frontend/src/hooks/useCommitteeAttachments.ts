@@ -13,6 +13,7 @@ export const committeeAttachmentsKeys = {
   meetings: (committeeId: string) => ['committee-attachments', 'meetings', committeeId] as const,
   bundle: (meetingId: string) => ['committee-attachments', 'bundle', meetingId] as const,
   tasks: (committeeId: string) => ['committee-attachments', 'tasks', committeeId] as const,
+  govTasks: (committeeId: string) => ['committee-attachments', 'gov-tasks', committeeId] as const,
   decisions: (committeeId: string) => ['committee-attachments', 'decisions', committeeId] as const,
 }
 
@@ -38,6 +39,17 @@ export function useAttachmentCommitteeTasks(committeeId: string | null) {
   return useQuery({
     queryKey: committeeAttachmentsKeys.tasks(committeeId ?? ''),
     queryFn: () => api.fetchAttachmentCommitteeTasks(committeeId!),
+    enabled: !!committeeId,
+    staleTime: STALE,
+  })
+}
+
+/** مهام الجهات (وحدة الحوكمة) — تُدمَج بالواجهة مع useAttachmentCommitteeTasks
+ * أعلاه بقائمة واحدة (راجعي CommitteeAttachmentsBrowser.tsx TasksLevel). */
+export function useAttachmentCommitteeGovTasks(committeeId: string | null) {
+  return useQuery({
+    queryKey: committeeAttachmentsKeys.govTasks(committeeId ?? ''),
+    queryFn: () => api.fetchAttachmentCommitteeGovTasks(committeeId!),
     enabled: !!committeeId,
     staleTime: STALE,
   })

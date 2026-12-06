@@ -6,13 +6,15 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import storage_client
 from app.core.config import settings
+from app.core.modules.registry import is_module_enabled
 from app.models.committee import Committee
 from app.models.department import Department
-from app.models.document import Document, DocumentCategory
+from app.models.document import Document, DocumentCategory, DocumentLink
 from app.models.user import User
 from app.services import audit_service
 from app.services.document_service.categories import get_category
@@ -58,6 +60,46 @@ async def _resolve_visibility(
     return departments, committees, users
 
 
+# قيمة linked_entity_type التي تربط مرفقات "مهام الجهات" بوحدة الحوكمة
+# (راجعي app/modules/governance/task_services.py _DOC_LINK_TYPE — القيمتان
+# يجب أن تبقيا متطابقتين). مكتوبة هنا كنص حرفي لا استيراد من الوحدة نفسها
+# عمدًا — الاعتماد اتجاه واحد فقط (وحدة ← نواة)، ونواة الوثائق لا يصح أن
+# تستورد من app.modules.governance إطلاقًا (قرار لجين الصريح).
+_GOV_TASK_ATTACHMENT_LINK_TYPE = "gov_task_attachment"
+
+
+async def _is_disabled_governance_document(db: AsyncSession, document_id: uuid.UUID) -> bool:
+    """للعرض المفرد (get_document) فقط — راجعي _exclude_disabled_governance_documents
+    للقوائم. استعلام واحد صغير، ولا يُنفَّذ إطلاقًا إذا كانت الوحدة مفعّلة."""
+    if is_module_enabled("governance"):
+        return False
+    return (
+        await db.scalar(
+            select(DocumentLink.document_id).where(
+                DocumentLink.document_id == document_id,
+                DocumentLink.linked_entity_type == _GOV_TASK_ATTACHMENT_LINK_TYPE,
+            )
+        )
+    ) is not None
+
+
+def _exclude_disabled_governance_documents(stmt):
+    """
+    عند تعطيل وحدة الحوكمة، تُستبعد وثائق مرفقات مهام الجهات من كل قائمة/بحث
+    عام للوثائق (الوحدة "مقفلة" لا الوثيقة محذوفة — تعود للظهور فور تفعيل
+    الوحدة مجددًا، بلا أي حذف أو عمود إضافي). الفحص is_module_enabled ثابت
+    بالذاكرة (محسوب مرة واحدة عند الإقلاع — راجعي app/core/modules/registry.py)
+    فلا كلفة استعلام إضافية إلا حين تكون الوحدة معطّلة فعلًا (حالة نادرة/إدارية)،
+    وحين تكون مفعّلة (الوضع الطبيعي) لا يُضاف أي شرط هنا إطلاقًا.
+    """
+    if is_module_enabled("governance"):
+        return stmt
+    gov_linked_ids = select(DocumentLink.document_id).where(
+        DocumentLink.linked_entity_type == _GOV_TASK_ATTACHMENT_LINK_TYPE
+    )
+    return stmt.where(Document.document_id.not_in(gov_linked_ids))
+
+
 DocumentScopeFilter = Literal["public", "department", "committee", "shared"]
 
 
@@ -90,6 +132,7 @@ async def list_documents(
     committee_id: uuid.UUID | None = None,
 ) -> list[Document]:
     stmt = documents_query().where(Document.deleted_at.is_(None))
+    stmt = _exclude_disabled_governance_documents(stmt)
     if category_id is not None:
         stmt = stmt.where(Document.category_id == category_id)
     if q:
@@ -132,6 +175,8 @@ async def get_document(
     if document is None:
         return None
     if not await can_view_document(db, current_user=current_user, document=document):
+        return None
+    if await _is_disabled_governance_document(db, document_id):
         return None
     return document
 

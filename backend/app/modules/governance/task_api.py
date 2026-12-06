@@ -33,6 +33,7 @@ from app.modules.governance import task_services as svc
 from app.modules.governance.manifest import MODULE_KEY
 from app.modules.governance.task_schemas import (
     GovAssignOption,
+    GovEntityTaskBriefOut,
     GovTaskAttachmentOut,
     GovTaskCreate,
     GovTaskDetailOut,
@@ -41,6 +42,7 @@ from app.modules.governance.task_schemas import (
     GovTaskReplyOut,
     GovTaskStatusUpdate,
 )
+from app.services.meeting_service.errors import MeetingForbiddenError, MeetingNotFoundError
 
 router = APIRouter(prefix="/governance/tasks", tags=["Governance tasks (module)"], dependencies=[require_module(MODULE_KEY)])
 
@@ -61,6 +63,23 @@ _ERRORS = (svc.GovTaskNotFound, svc.GovTaskForbidden, ValueError)
 async def assign_options(current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> list[GovAssignOption]:
     """فارغة = المستخدم لا يُسند لأي جهة (فيختفي زر "إسناد لجهة")."""
     return await svc.assign_options(db, current_user)
+
+
+@router.get("/by-committee/{committee_id}", response_model=list[GovEntityTaskBriefOut])
+async def list_committee_entity_tasks(
+    committee_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> list[GovEntityTaskBriefOut]:
+    """
+    لصفحة الوثائق > مرفقات اللجنة (طلب لجين 2026-12) — تدمجها الواجهة مع
+    مهام النواة العادية لنفس اللجنة بقائمة واحدة. فارغة دائمًا للجنة غير
+    مرتبطة بوحدة الحوكمة (لا GovEntity لها).
+    """
+    try:
+        return await svc.list_committee_entity_tasks_brief(db, actor=current_user, committee_id=committee_id)
+    except MeetingNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc) or "اللجنة غير موجودة") from exc
+    except MeetingForbiddenError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc) or "غير مسموح") from exc
 
 
 @router.get("", response_model=list[GovTaskOut])

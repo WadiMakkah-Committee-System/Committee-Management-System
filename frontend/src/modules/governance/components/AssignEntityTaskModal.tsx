@@ -7,6 +7,9 @@
  * قواعد العمل (والتحقق النهائي في الباك-إند):
  * - الجهات المعروضة = المسارات النشطة فقط (لا إسناد للأعلى).
  * - تاريخا البداية والنهاية اختياريان، والنهاية لا تسبق البداية.
+ * - مرفق اختياري عند الإسناد (طلب لجين 2026-12): إنشاء المهمة أولًا ثم رفع
+ *   المرفق في خطوة ثانية إن وُجد — نفس نمط useCreateReferral بالمرحلة 3
+ *   بالضبط (فشل رفع المرفق لا يفشّل الإسناد نفسه، فقط تحذير بالتوست).
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Send } from 'lucide-react'
@@ -37,6 +40,7 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
   const [priority, setPriority] = useState<GovTaskPriority>('medium')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -48,6 +52,7 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
     setPriority('medium')
     setStartDate('')
     setEndDate('')
+    setFile(null)
     setError(null)
   }, [open, options])
 
@@ -60,17 +65,24 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
     if (startDate && endDate && endDate < startDate) return setError('تاريخ النهاية قبل تاريخ البداية')
     create.mutate(
       {
-        from_committee_id: committeeId,
-        to_entity_id: targetId,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        priority,
-        start_date: startDate || null,
-        end_date: endDate || null,
+        payload: {
+          from_committee_id: committeeId,
+          to_entity_id: targetId,
+          title: title.trim(),
+          description: description.trim() || undefined,
+          priority,
+          start_date: startDate || null,
+          end_date: endDate || null,
+        },
+        file,
       },
       {
-        onSuccess: (task) => {
-          showToast(`تم إسناد المهمة إلى ${task.to_entity.name_ar}`, 'success')
+        onSuccess: ({ task, attachmentError }) => {
+          if (attachmentError) {
+            showToast(`تم إسناد المهمة، لكن تعذّر رفع المرفق: ${extractErrorMessage(attachmentError)}`, 'error')
+          } else {
+            showToast(`تم إسناد المهمة إلى ${task.to_entity.name_ar}`, 'success')
+          }
           onClose()
         },
         onError: (err) => setError(extractErrorMessage(err)),
@@ -137,6 +149,10 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
           <DateField label="تاريخ البداية (اختياري)" value={startDate} onChange={setStartDate} />
           <DateField label="تاريخ النهاية (اختياري)" value={endDate} onChange={setEndDate} min={startDate || undefined} />
         </div>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium text-text-primary">مرفق (اختياري)</span>
+          <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs text-text-secondary" />
+        </label>
         {error && (
           <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{error}</p>
         )}

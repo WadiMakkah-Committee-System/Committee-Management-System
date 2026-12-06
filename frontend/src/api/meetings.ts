@@ -34,6 +34,16 @@ export async function fetchMeeting(meetingId: string): Promise<Meeting> {
   return data
 }
 
+/**
+ * اللجان التي يملك فيها المستخدم meetings.schedule عبر دور اللجنة تحديدًا
+ * (رئيس/عضو) — إصلاح بلاغ لجين 2026-12 (راجعي MeetingsPage.tsx
+ * chairableCommittees لتفاصيل الاستخدام الكامل).
+ */
+export async function fetchSchedulableCommitteeIds(): Promise<string[]> {
+  const { data } = await apiClient.get<{ committee_ids: string[] }>('/meetings/schedulable-committees')
+  return data.committee_ids
+}
+
 export async function createMeeting(payload: MeetingCreatePayload): Promise<Meeting> {
   const { data } = await apiClient.post<Meeting>('/meetings', payload)
   return data

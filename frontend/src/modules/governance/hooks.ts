@@ -100,9 +100,26 @@ function useInvalidateTasks() {
   return () => queryClient.invalidateQueries({ queryKey: govTaskKeys.all })
 }
 
+/** الإسناد ثم (اختياريًا) رفع مرفق واحد — خطوتان بنفس نمط useCreateReferral
+ * بالمرحلة 3 بالضبط: إنشاء المهمة أولًا، وفشل رفع المرفق لا يفشّل الإسناد
+ * نفسه (يُعاد attachmentError للواجهة لعرض تحذير فقط). */
 export function useCreateGovTask() {
   const invalidate = useInvalidateTasks()
-  return useMutation({ mutationFn: (p: GovTaskCreatePayload) => api.createGovTask(p), onSuccess: invalidate })
+  return useMutation({
+    mutationFn: async ({ payload, file }: { payload: GovTaskCreatePayload; file?: File | null }) => {
+      const task = await api.createGovTask(payload)
+      let attachmentError: unknown = null
+      if (file) {
+        try {
+          await api.uploadGovTaskAttachment(task.task_id, file)
+        } catch (err) {
+          attachmentError = err
+        }
+      }
+      return { task, attachmentError }
+    },
+    onSuccess: invalidate,
+  })
 }
 
 export function useUpdateGovTaskStatus(taskId: string) {

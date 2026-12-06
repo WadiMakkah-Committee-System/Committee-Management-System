@@ -126,3 +126,17 @@ class GovAssignOption(BaseModel):
     committee_id: uuid.UUID
     committee_name: str
     targets: list[GovEntityBrief]
+
+
+class GovEntityTaskBriefOut(BaseModel):
+    """
+    لقسم "مهام" بصفحة الوثائق > مرفقات اللجنة (طلب لجين 2026-12) — تُدمَج
+    بالواجهة مع مهام النواة العادية لنفس اللجنة بقائمة واحدة، لا قسم جديد.
+    المرفقات نفسها عبر GET /governance/tasks/{task_id} الموجودة أصلًا
+    (نفس فلسفة إعادة استخدام نقاط المهام/القرارات القائمة بصفحة الوثائق).
+    """
+
+    task_id: uuid.UUID
+    title: str
+    status: TaskStatus
+    created_at: datetime

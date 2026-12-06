@@ -24,6 +24,7 @@ import { fetchDecisionAttachmentBlob } from '@/api/decisions'
 import { fetchTaskAttachmentBlob } from '@/api/tasks'
 import {
   useAttachmentCommitteeDecisions,
+  useAttachmentCommitteeGovTasks,
   useAttachmentCommitteeMeetings,
   useAttachmentCommitteeTasks,
   useAttachmentCommittees,
@@ -33,6 +34,8 @@ import {
 import { useDecisionAttachments } from '@/hooks/useDecisions'
 import { useDownloadMeetingAttachment, useOpenMeetingAttachment } from '@/hooks/useMeetings'
 import { useTaskAttachments } from '@/hooks/useTasks'
+import { fetchGovTaskAttachmentBlob } from '@/modules/governance/api'
+import { useGovTask } from '@/modules/governance/hooks'
 import { cardToneClass, cn, extractErrorMessage, formatDate, formatDateTime, formatFileSize } from '@/lib/utils'
 import type {
   CommitteeAttachmentsBundleFile,
@@ -44,6 +47,15 @@ import type {
   MeetingMinutesStage,
   TaskAttachment,
 } from '@/types'
+
+/**
+ * مهمة بقسم "مهام" بصفحة الوثائق > مرفقات اللجنة — قد تكون مهمة نواة
+ * عادية (kind='task') أو مهمة جهة بوحدة الحوكمة (kind='gov_task')، بعد
+ * الدمج المطلوب من لجين 2026-12 ("مع بعض مو قسم جديد"). الحقول نفسها
+ * مطابقة لـCommitteeAttachmentsTask في الحالتين — kind فقط يحدد مصدر
+ * المرفقات بالمستوى التالي (TaskBundleLevel).
+ */
+type CommitteeAttachmentsAnyTask = CommitteeAttachmentsTask & { kind: 'task' | 'gov_task' }
 
 type Section = 'meetings' | 'tasks' | 'decisions'
 
@@ -83,7 +95,7 @@ export function CommitteeAttachmentsBrowser() {
   const [committee, setCommittee] = useState<CommitteeAttachmentsCommittee | null>(null)
   const [section, setSection] = useState<Section | null>(null)
   const [meeting, setMeeting] = useState<CommitteeAttachmentsMeeting | null>(null)
-  const [task, setTask] = useState<CommitteeAttachmentsTask | null>(null)
+  const [task, setTask] = useState<CommitteeAttachmentsAnyTask | null>(null)
   const [decision, setDecision] = useState<CommitteeAttachmentsDecision | null>(null)
 
   function resetToCommittee() {
@@ -158,7 +170,7 @@ export function CommitteeAttachmentsBrowser() {
         !task ? (
           <TasksLevel committeeId={committee.committee_id} onSelect={setTask} />
         ) : (
-          <TaskBundleLevel taskId={task.task_id} />
+          <TaskBundleLevel task={task} />
         )
       ) : !decision ? (
         <DecisionsLevel committeeId={committee.committee_id} onSelect={setDecision} />
@@ -347,19 +359,35 @@ function TasksLevel({
   onSelect,
 }: {
   committeeId: string
-  onSelect: (t: CommitteeAttachmentsTask) => void
+  onSelect: (t: CommitteeAttachmentsAnyTask) => void
 }) {
-  const { data, isLoading, isError, refetch } = useAttachmentCommitteeTasks(committeeId)
+  // دمج مهام النواة العادية لهذه اللجنة مع مهام الجهات بوحدة الحوكمة
+  // المرتبطة بها (مُسندة منها أو إليها) بقائمة واحدة — طلب لجين 2026-12
+  // ("مع بعض مو قسم جديد"، لا قسم رابع منفصل). المصدران مستقلان تمامًا
+  // بالباك-إند (جدولان مختلفان كليًا)، فالدمج هنا بالواجهة فقط؛ govTasks
+  // فارغة بصمت دائمًا إن كانت وحدة الحوكمة معطّلة أو هذي اللجنة ليست جهة
+  // حوكمة (راجعي fetchAttachmentCommitteeGovTasks).
+  const coreTasks = useAttachmentCommitteeTasks(committeeId)
+  const govTasks = useAttachmentCommitteeGovTasks(committeeId)
+  const isLoading = coreTasks.isLoading || govTasks.isLoading
+  const isError = coreTasks.isError
+
+  const merged = useMemo<CommitteeAttachmentsAnyTask[]>(() => {
+    const core = (coreTasks.data ?? []).map((t) => ({ ...t, kind: 'task' as const }))
+    const gov = (govTasks.data ?? []).map((t) => ({ ...t, kind: 'gov_task' as const }))
+    return [...core, ...gov].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  }, [coreTasks.data, govTasks.data])
+
   if (isLoading) return <LevelSkeleton />
-  if (isError) return <ErrorState onRetry={() => refetch()} />
-  if (!data || data.length === 0) {
+  if (isError) return <ErrorState onRetry={() => coreTasks.refetch()} />
+  if (merged.length === 0) {
     return <EmptyState icon={<ListTodo size={26} />} title="لا توجد مهام" description="ما فيه مهام لهذي اللجنة بعد" />
   }
   return (
     <LevelGrid>
-      {data.map((t, i) => (
+      {merged.map((t, i) => (
         <FolderCard
-          key={t.task_id}
+          key={`${t.kind}-${t.task_id}`}
           index={i}
           icon={<FolderOpen size={18} />}
           title={t.title}
@@ -561,7 +589,16 @@ function AttachmentFileRow({
   )
 }
 
-function TaskBundleLevel({ taskId }: { taskId: string }) {
+function TaskBundleLevel({ task }: { task: CommitteeAttachmentsAnyTask }) {
+  // تفريع بسيط حسب مصدر المهمة — راجعي docstring TasksLevel أعلاه لسبب
+  // الدمج. مهمة النواة تستخدم مسارها القائم (/tasks/{id}/attachments)،
+  // ومهمة الجهة تستخدم GET /governance/tasks/{id} الموجودة أصلًا
+  // (تتضمن مرفقاتها ضمن التفاصيل — لا نقطة جديدة لمستوى المرفقات نفسه).
+  if (task.kind === 'gov_task') return <GovTaskBundleLevel taskId={task.task_id} />
+  return <CoreTaskBundleLevel taskId={task.task_id} />
+}
+
+function CoreTaskBundleLevel({ taskId }: { taskId: string }) {
   const { showToast } = useToast()
   const { data, isLoading, isError, refetch } = useTaskAttachments(taskId)
 
@@ -593,6 +630,66 @@ function TaskBundleLevel({ taskId }: { taskId: string }) {
       <ul>
         {data.map((file) => (
           <AttachmentFileRow key={file.document_id} file={file} onDownload={() => handleDownload(file.document_id)} />
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function GovTaskBundleLevel({ taskId }: { taskId: string }) {
+  const { showToast } = useToast()
+  const { data, isLoading, isError, refetch } = useGovTask(taskId)
+
+  if (isLoading) return <LevelSkeleton />
+  if (isError) return <ErrorState onRetry={() => refetch()} />
+  if (!data || data.attachments.length === 0) {
+    return (
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذي المهمة" />
+    )
+  }
+
+  async function handleDownload(attachmentId: string, fileName: string) {
+    try {
+      const blob = await fetchGovTaskAttachmentBlob(taskId, attachmentId)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error')
+    }
+  }
+
+  return (
+    <Card className="flex flex-col gap-1">
+      <h3 className="text-sm font-bold text-text-secondary">مرفقات المهمة</h3>
+      <ul>
+        {data.attachments.map((file) => (
+          <li
+            key={file.attachment_id}
+            className="flex items-center justify-between gap-3 border-b border-border-default py-2 last:border-0"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <FileText size={14} className="shrink-0 text-text-muted" />
+              <div className="min-w-0">
+                <p className="truncate text-sm text-text-primary">{file.file_name}</p>
+                <p className="text-[11px] text-text-muted">
+                  {formatFileSize(file.size_bytes)}
+                  {file.uploaded_by_name ? ` · ${file.uploaded_by_name}` : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDownload(file.attachment_id, file.file_name)}
+              className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+              aria-label="تحميل المرفق"
+            >
+              <Download size={16} />
+            </button>
+          </li>
         ))}
       </ul>
     </Card>

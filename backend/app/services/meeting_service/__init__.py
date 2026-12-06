@@ -54,6 +54,7 @@ Role (own/department/all، من دور المستخدم العام) **أو** ص�
 كان لكل الدوال والاستثناءات العامة (هذا الملف يعيد تصديرها).
 """
 
+from app.services.meeting_service.access import schedulable_committee_ids
 from app.services.meeting_service.agenda import add_agenda_item, delete_agenda_item, update_agenda_item
 from app.services.meeting_service.attendance import (
     attendance_summary,
@@ -198,6 +199,7 @@ __all__ = [
     "attendance_heartbeat",
     "start_attendance_session",
     "attachment_permissions",
+    "schedulable_committee_ids",
     "query_meeting_attachments",
     "list_extracted_items",
     "list_meetings",
