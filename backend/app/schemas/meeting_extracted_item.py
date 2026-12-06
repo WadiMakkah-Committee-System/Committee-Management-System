@@ -57,5 +57,7 @@ class ExtractedItemAssignAsDecision(BaseModel):
 
     title: str | None = Field(default=None, min_length=2, max_length=255)
     classification: DecisionClassification
-    start_date: date
-    end_date: date
+    # مثل DecisionCreate: اختياريان في الشكل، ومطلوبان ما لم تجعلهما وحدة مفعلة
+    # اختياريين (يفحصه decision_service.create_decision — 0054).
+    start_date: date | None = None
+    end_date: date | None = None

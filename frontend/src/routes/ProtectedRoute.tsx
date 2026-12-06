@@ -52,8 +52,11 @@ export function ProtectedRoute({ anyPermission, superAdminOnly }: ProtectedRoute
     const hasMeetingsMembershipBypass =
       !!anyPermission?.includes('meetings.view') && user.has_any_committee_membership
     // نفس المبدأ لمسار /decisions.
+    // ومع وحدة الحوكمة (feature_flags.decisions_inbox — 2026-12-06): من وصله قرار مسند أو
+    // معمّم يدخل صفحة القرارات (تفتح له "القرارات المسندة" فقط، والخادم يفحص كل عنصر).
     const hasDecisionsMembershipBypass =
-      !!anyPermission?.includes('decisions.view') && user.has_any_committee_membership
+      !!anyPermission?.includes('decisions.view') &&
+      (user.has_any_committee_membership || !!user.feature_flags?.decisions_inbox)
     // نفس المبدأ لمسار /tasks — عضو اللجنة (رئيس أو عادي) يملك وصولًا
     // فعليًا لمهامه على الأقل، حتى بدون tasks.view على مستوى System Role.
     const hasTasksMembershipBypass =

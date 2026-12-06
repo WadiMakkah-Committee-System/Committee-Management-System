@@ -181,7 +181,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
       base = [...base, 'meetings.view']
     }
     // نفس المبدأ لوحدة "القرارات" — راجعي نفس الملاحظة أعلاه.
-    if (user?.has_any_committee_membership && !base.includes('decisions.view')) {
+    // ومن وصله قرار مسند أو معمّم (feature_flags.decisions_inbox — وحدة الحوكمة، 2026-12-06).
+    if ((user?.has_any_committee_membership || user?.feature_flags?.decisions_inbox) && !base.includes('decisions.view')) {
       base = [...base, 'decisions.view']
     }
     // نفس المبدأ لوحدة "المهام" — راجعي نفس الملاحظة أعلاه.

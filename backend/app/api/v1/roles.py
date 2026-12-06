@@ -56,12 +56,15 @@ async def list_permissions(
 
 def _to_detail_out(entry: dict) -> RoleDetailOut:
     role = entry["role"]
+    # صلاحية وحدة غير مفعلة ما تظهر (نفس Role.permissions — migration 0053): لو ظهرت
+    # ثم رجعت مع حفظ الدور، يرفضها الحفظ كـ"صلاحيات غير معروفة". ربطها يبقى محفوظًا.
     permissions = [
         RolePermissionOut(
             **PermissionOut.model_validate(link.permission).model_dump(),
             scope=link.scope,
         )
         for link in role.role_permission_links
+        if link.permission.is_active
     ]
     return RoleDetailOut(
         role_id=role.role_id,

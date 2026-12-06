@@ -16,10 +16,21 @@ describe('أنواع إشعارات الوحدات (وحدة الحوكمة — 
     expect(notificationLinkPath(notification)).toBe('/tasks/entity/g-7')
   })
 
-  it('إشعار القرار المحال يفتح صفحته (المرحلة 3)', () => {
-    const referral = { related_entity_type: 'gov_referral', related_entity_id: 'r-3' } as unknown as Notification
-    expect(notificationLinkPath(referral)).toBe('/decisions/referred/r-3')
-    expect(notificationEntityLabel('gov_referral')).toBe('قرارات محالة')
+  it('إشعار القرار المسند يفتح صفحة الإسناد (g0004)', () => {
+    const assignment = { related_entity_type: 'gov_decision_assignment', related_entity_id: 'a-3' } as unknown as Notification
+    expect(notificationLinkPath(assignment)).toBe('/decisions/assigned/a-3')
+    expect(notificationEntityLabel('gov_decision_assignment')).toBe('قرارات مسندة')
+  })
+
+  it('إشعار تعميم القرار يفتح صفحة القرار نفسه', () => {
+    const share = { related_entity_type: 'gov_decision_share', related_entity_id: 'd-9' } as unknown as Notification
+    expect(notificationLinkPath(share)).toBe('/decisions/d-9')
+    expect(notificationEntityLabel('gov_decision_share')).toBe('تعميم قرار')
+  })
+
+  it('إحالة القرار القديمة حُذفت (gov_referral) ⇐ بلا رابط', () => {
+    const old = { related_entity_type: 'gov_referral', related_entity_id: 'r-3' } as unknown as Notification
+    expect(notificationLinkPath(old)).toBeNull()
   })
 
   it('له اسم وأيقونة (لا ينكسر العرض)', () => {

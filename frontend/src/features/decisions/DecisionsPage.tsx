@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Slot } from '@/components/Slot'
+import { Suspense, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { moduleTabsFor, useEnabledModules } from '@/modules/registry'
+import { Spinner } from '@/components/ui/Spinner'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Clock3, Eye, Gavel, Plus, Trash2, Vote } from 'lucide-react'
 import { useCommittees } from '@/hooks/useCommittees'
@@ -45,6 +46,20 @@ export function DecisionsPage() {
   const uploadAttachmentMutation = useUploadDecisionAttachment()
   const { showToast } = useToast()
 
+  /**
+   * تبويبات الوحدات المفعلة (moduleTabsFor — 2026-12-06): "كل القرارات" تبويب النواة الأول.
+   * من ما يملك قرارات اللجان (لا صلاحية ولا عضوية) ويوصله قرار مسند يشوف التبويبات
+   * المستقلة (standalone) بس. بدون وحدات: الصفحة كما هي تمامًا بلا شريط تبويبات.
+   */
+  const enabledModules = useEnabledModules()
+  const hasCoreAccess = !!user && (user.permissions.includes('decisions.view') || user.has_any_committee_membership)
+  const moduleTabs = moduleTabsFor('decisions.page', enabledModules).filter((t) => hasCoreAccess || t.standalone)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabKeys = [...(hasCoreAccess ? ['all'] : []), ...moduleTabs.map((t) => t.key)]
+  const requestedTab = searchParams.get('tab') ?? ''
+  const activeTab = tabKeys.includes(requestedTab) ? requestedTab : (tabKeys[0] ?? 'all')
+  const ActiveModuleTab = moduleTabs.find((t) => t.key === activeTab)?.element
+
   const [search, setSearch] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -73,10 +88,17 @@ export function DecisionsPage() {
   // كخيار. lifecycle_state من الباك-إند — نفس المصدر المستخدَم فعليًا
   // لرفض الإنشاء بالباك-إند (assert_committee_not_expired بـ
   // decision_service.create_decision).
-  const creatableCommittees = useMemo(
-    () => chairableCommittees.filter((c) => c.lifecycle_state !== 'ended'),
-    [chairableCommittees],
-  )
+  const flags = user?.feature_flags ?? {}
+  const creatableCommittees = useMemo(() => {
+    // مع وحدة الحوكمة (feature_flags.decisions_secretary_can_issue): أمين السر يصدر القرار
+    // مثل الرئيس (2026-12-06) — الصلاحية نفسها تُفحص في الخادم (decisions.create لدور الأمين).
+    const secretaryOf =
+      flags.decisions_secretary_can_issue && committees && user
+        ? committees.filter((c) => c.secretary_user_id === user.user_id)
+        : []
+    const pool = [...chairableCommittees, ...secretaryOf.filter((c) => !chairableCommittees.includes(c))]
+    return pool.filter((c) => c.lifecycle_state !== 'ended')
+  }, [chairableCommittees, committees, user, flags.decisions_secretary_can_issue])
 
   const canCreateAnyDecision = creatableCommittees.length > 0
 
@@ -166,7 +188,7 @@ export function DecisionsPage() {
               : 'متابعة قرارات اللجان التي أنت عضو فيها'}
           </p>
         </div>
-        {canCreateAnyDecision && (
+        {canCreateAnyDecision && activeTab === 'all' && (
           <Button
             icon={<Plus size={16} />}
             onClick={() => {
@@ -179,6 +201,49 @@ export function DecisionsPage() {
         )}
       </div>
 
+      {moduleTabs.length > 0 && (
+        <div
+          role="tablist"
+          aria-label="أقسام القرارات"
+          className="flex w-full flex-wrap items-center gap-1 rounded-sm border border-border-default bg-bg-surface p-1 sm:w-fit"
+        >
+          {tabKeys.map((key) => {
+            const tab = moduleTabs.find((t) => t.key === key)
+            const Icon = tab?.icon ?? Gavel
+            const selected = activeTab === key
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setSearchParams(key === 'all' ? {} : { tab: key }, { replace: true })}
+                className={
+                  selected
+                    ? 'flex items-center gap-1.5 rounded-xs bg-brand-primary px-3 py-1.5 text-sm font-semibold text-white'
+                    : 'flex items-center gap-1.5 rounded-xs px-3 py-1.5 text-sm font-medium text-text-muted transition-colors hover:bg-bg-app hover:text-text-primary'
+                }
+              >
+                <Icon size={15} />
+                {tab?.label ?? 'كل القرارات'}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {activeTab !== 'all' && ActiveModuleTab ? (
+        <Suspense
+          fallback={
+            <div className="flex justify-center py-10">
+              <Spinner />
+            </div>
+          }
+        >
+          <ActiveModuleTab />
+        </Suspense>
+      ) : (
+      <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'إجمالي القرارات', value: stats.total, icon: <Gavel size={20} />, tone: 'brand' as const },
@@ -198,9 +263,6 @@ export function DecisionsPage() {
       </div>
 
       <SearchInput value={search} onChange={setSearch} placeholder="ابحث باسم القرار..." />
-
-      {/* فتحة للوحدات: فارغة ما لم تُفعَّل وحدة تملؤها (مثل القرارات المحالة لجهتي) */}
-      <Slot name="decisions.list.top" />
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -255,7 +317,9 @@ export function DecisionsPage() {
                   {decision.classification === 'final' ? 'قرار نهائي' : 'خاضع للتصويت'}
                 </p>
                 <p className="mt-3 text-xs text-text-secondary">
-                  التنفيذ: {formatDate(decision.start_date)} — {formatDate(decision.end_date)}
+                  {decision.start_date || decision.end_date
+                    ? `التنفيذ: ${formatDate(decision.start_date)} — ${formatDate(decision.end_date)}`
+                    : 'بدون تاريخ تنفيذ'}
                 </p>
                 <p className="mt-1.5 text-xs text-text-secondary">
                   {decision.assignees.length} منفّذين
@@ -299,6 +363,9 @@ export function DecisionsPage() {
         </div>
       )}
 
+      </>
+      )}
+
       <DecisionFormModal
         open={formOpen}
         onClose={() => setFormOpen(false)}
@@ -306,6 +373,7 @@ export function DecisionsPage() {
         onSubmit={handleCreate}
         loading={createMutation.isPending || openVotingMutation.isPending}
         serverError={formError}
+        datesOptional={!!flags.decision_dates_optional}
       />
 
       <ConfirmDialog

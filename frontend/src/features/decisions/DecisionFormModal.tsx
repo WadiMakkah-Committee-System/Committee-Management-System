@@ -11,27 +11,35 @@ import { cn } from '@/lib/utils'
 import type { Committee, Decision, DecisionClassification } from '@/types'
 import { FixedVoteOptions } from './FixedVoteOptions'
 
-const schema = z
-  .object({
-    committee_id: z.string().min(1, 'يجب اختيار اللجنة'),
-    title: z.string().min(2, 'اسم القرار يجب أن يكون حرفين على الأقل').max(255),
-    classification: z.enum(['final', 'voting'], { message: 'يجب اختيار تصنيف القرار' }),
-    start_date: z.string().min(1, 'يجب تحديد تاريخ البداية'),
-    end_date: z.string().min(1, 'يجب تحديد تاريخ النهاية'),
-  })
-  .refine((v) => v.end_date >= v.start_date, {
-    message: 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو يساويه',
-    path: ['end_date'],
-  })
+/**
+ * الهدف: قواعد الفورم. التاريخان مطلوبان (FR-DEC-005)، إلا إذا كانت وحدة الحوكمة مفعلة
+ * (datesOptional من feature_flags.decision_dates_optional — 0054). الخادم يفحص نفس القاعدة.
+ */
+function buildSchema(datesOptional: boolean) {
+  const date = (message: string) => (datesOptional ? z.string() : z.string().min(1, message))
+  return z
+    .object({
+      committee_id: z.string().min(1, 'يجب اختيار اللجنة'),
+      title: z.string().min(2, 'اسم القرار يجب أن يكون حرفين على الأقل').max(255),
+      classification: z.enum(['final', 'voting'], { message: 'يجب اختيار تصنيف القرار' }),
+      start_date: date('يجب تحديد تاريخ البداية'),
+      end_date: date('يجب تحديد تاريخ النهاية'),
+    })
+    .refine((v) => !v.start_date || !v.end_date || v.end_date >= v.start_date, {
+      message: 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو يساويه',
+      path: ['end_date'],
+    })
+}
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof buildSchema>>
 
 export interface DecisionFormSubmitValues {
   committee_id: string
   title: string
   classification: DecisionClassification
-  start_date: string
-  end_date: string
+  /** null = بدون تاريخ (مسموح فقط إذا datesOptional). */
+  start_date: string | null
+  end_date: string | null
   /**
    * طرح القرار للتصويت مباشرة بعد إنشائه — true فقط لو classification ===
    * 'voting' بالإنشاء (بلاغ خطأ 2026-09-08: إنشاء + طرح للتصويت خطوة واحدة).
@@ -52,6 +60,8 @@ interface DecisionFormModalProps {
   onSubmit: (values: DecisionFormSubmitValues) => void
   loading?: boolean
   serverError?: string | null
+  /** التاريخان اختياريان (feature_flags.decision_dates_optional — مع وحدة الحوكمة). */
+  datesOptional?: boolean
 }
 
 const CLASSIFICATION_OPTIONS: { value: DecisionClassification; label: string; hint: string }[] = [
@@ -77,8 +87,10 @@ export function DecisionFormModal({
   onSubmit,
   loading,
   serverError,
+  datesOptional = false,
 }: DecisionFormModalProps) {
   const isEdit = !!decision
+  const schema = buildSchema(datesOptional)
 
   const {
     register,
@@ -109,7 +121,13 @@ export function DecisionFormModal({
   }, [open, decision, committees, reset])
 
   const submit = handleSubmit((values) => {
-    onSubmit({ ...values, openVotingNow: showOptionsBuilder, attachmentFile })
+    onSubmit({
+      ...values,
+      start_date: values.start_date || null,
+      end_date: values.end_date || null,
+      openVotingNow: showOptionsBuilder,
+      attachmentFile,
+    })
   })
 
   const committeeOptions = committees.map((c) => ({ value: c.committee_id, label: c.name }))
@@ -227,14 +245,19 @@ export function DecisionFormModal({
               <CalendarRange size={13} />
             </span>
             <h3 className="text-xs font-bold uppercase tracking-wide text-text-secondary">
-              فترة التنفيذ<span className="text-danger"> *</span>
+              فترة التنفيذ
+              {datesOptional ? (
+                <span className="font-normal normal-case text-text-muted"> (اختياري)</span>
+              ) : (
+                <span className="text-danger"> *</span>
+              )}
             </h3>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
               type="date"
               label="تاريخ بداية التنفيذ"
-              required
+              required={!datesOptional}
               error={errors.start_date?.message}
               min={selectedCommittee?.start_date ?? undefined}
               max={selectedCommittee?.end_date ?? undefined}
@@ -248,7 +271,7 @@ export function DecisionFormModal({
             <Input
               type="date"
               label="تاريخ نهاية التنفيذ"
-              required
+              required={!datesOptional}
               error={errors.end_date?.message}
               min={selectedCommittee?.start_date ?? undefined}
               max={selectedCommittee?.end_date ?? undefined}

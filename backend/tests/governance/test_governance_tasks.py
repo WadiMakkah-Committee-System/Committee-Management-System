@@ -17,7 +17,6 @@ from httpx import ASGITransport, AsyncClient
 from app.api.v1.router import api_router
 from app.core.modules import registry
 from app.modules.governance.api import router as gov_router
-from app.modules.governance.referral_api import router as referral_router
 from app.modules.governance.task_api import router as task_router
 from tests.test_committee_duration_type import _approve, _permanent_payload
 from tests.test_committee_membership import _permanent_committee
@@ -31,7 +30,6 @@ def _build_app() -> FastAPI:
     app = FastAPI()
     app.include_router(api_router)
     app.include_router(task_router, prefix="/api/v1")
-    app.include_router(referral_router, prefix="/api/v1")
     app.include_router(gov_router, prefix="/api/v1")
     return app
 

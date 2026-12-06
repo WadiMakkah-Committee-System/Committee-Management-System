@@ -163,6 +163,9 @@ async def update_decision(
             classification=payload.classification,
             start_date=payload.start_date,
             end_date=payload.end_date,
+            # null مُرسل صراحةً = مسح التاريخ (يُقبل فقط إذا كان اختياريًا — 0054).
+            clear_start_date="start_date" in payload.model_fields_set and payload.start_date is None,
+            clear_end_date="end_date" in payload.model_fields_set and payload.end_date is None,
         )
     except _SERVICE_ERRORS as exc:
         raise _handle_errors(exc) from exc

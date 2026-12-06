@@ -41,12 +41,15 @@ class DecisionCreate(BaseModel):
     meeting_id: uuid.UUID | None = None
     title: str = Field(min_length=2, max_length=255)
     classification: DecisionClassification
-    start_date: date
-    end_date: date
+    # اختياريان في الشكل فقط (0054): هل هما مطلوبان فعلًا يقرره الخادم في
+    # decision_service.create_decision — مطلوبان في النواة، واختياريان إذا
+    # سجّلت وحدة مفعلة ذلك (app.core.extensions.decision_dates_optional).
+    start_date: date | None = None
+    end_date: date | None = None
 
     @model_validator(mode="after")
     def _end_after_start(self) -> "DecisionCreate":
-        if self.end_date < self.start_date:
+        if self.start_date and self.end_date and self.end_date < self.start_date:
             raise ValueError("تاريخ نهاية التنفيذ يجب أن يكون بعد تاريخ البداية أو يساويه")
         return self
 
@@ -60,6 +63,8 @@ class DecisionUpdate(BaseModel):
 
     title: str | None = Field(default=None, min_length=2, max_length=255)
     classification: DecisionClassification | None = None
+    # حقل غير مُرسل = بدون تغيير. إرسال null صراحةً = مسح التاريخ، ويُقبل فقط إذا
+    # كان التاريخ اختياريًا (راجعي api/v1/decisions.update_decision وmodel_fields_set).
     start_date: date | None = None
     end_date: date | None = None
 
@@ -114,8 +119,9 @@ class DecisionOut(BaseModel):
     title: str
     classification: DecisionClassification
     status: DecisionStatus
-    start_date: date
-    end_date: date
+    # فارغان ممكن منذ 0054 (قرار بدون تاريخ — مع وحدة الحوكمة فقط).
+    start_date: date | None
+    end_date: date | None
     voting_opened_at: datetime | None
     voting_deadline: datetime | None
     voting_closed_at: datetime | None

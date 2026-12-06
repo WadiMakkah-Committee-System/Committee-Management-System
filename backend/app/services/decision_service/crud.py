@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.committee_period import assert_committee_not_expired, assert_within_committee_period
+from app.core.extensions import decision_dates_optional
 from app.models.committee import Committee
 from app.models.decision import Decision, DecisionClassification, DecisionStatus
 from app.models.meeting import Meeting
@@ -49,15 +50,20 @@ async def create_decision(
     committee_id: uuid.UUID,
     title: str,
     classification: DecisionClassification,
-    start_date: date,
-    end_date: date,
+    start_date: date | None,
+    end_date: date | None,
     meeting_id: uuid.UUID | None = None,
 ) -> Decision:
     """FR-001 (إصدار مباشر) + FR-005 (تسجيل البيانات) + FR-006 (التصنيف).
 
     meeting_id (جديد، راجعي 0026_meeting_realtime.sql): لو أُرسل من لوحة
     "القرارات" داخل غرفة الاجتماع — يُتحقَّق أنه ينتمي لنفس اللجنة قبل
-    الربط (منع ربط قرار لجنة بموعد اجتماع لجنة أخرى بالخطأ)."""
+    الربط (منع ربط قرار لجنة بموعد اجتماع لجنة أخرى بالخطأ).
+
+    التاريخان (0054 — 2026-12-06): مطلوبان كما في FR-DEC-005، إلا إذا سجّلت وحدة
+    مفعلة إنهما اختياريان (app.core.extensions.decision_dates_optional — وحدة
+    الحوكمة). الفحص هنا في الخادم، مو في الواجهة."""
+    _require_dates_unless_optional(start_date, end_date)
     access = CommitteeAccess(db, actor)
     committee = await load_committee(db, committee_id)
     await _require_access(
@@ -103,6 +109,15 @@ async def create_decision(
     loaded = await load_decision(db, decision.decision_id, reload=True)
     await db.commit()
     return await _redact_votes_if_unauthorized(access, committee, loaded)
+
+
+def _require_dates_unless_optional(start_date: date | None, end_date: date | None) -> None:
+    """
+    الهدف: فرض FR-DEC-005 (التاريخان مطلوبان) ما لم تجعلهما وحدة مفعلة اختياريين.
+    الأخطاء: DecisionValidationError إذا نقص تاريخ والتاريخ مطلوب.
+    """
+    if (start_date is None or end_date is None) and not decision_dates_optional():
+        raise DecisionValidationError("تاريخ بداية التنفيذ وتاريخ نهايته مطلوبان")
 
 
 async def get_decision(
@@ -222,8 +237,15 @@ async def update_decision(
     classification: DecisionClassification | None,
     start_date: date | None,
     end_date: date | None,
+    clear_start_date: bool = False,
+    clear_end_date: bool = False,
 ) -> Decision:
-    """FR-017: تعديل — متاح فقط بحالة pending (قبل فتح التصويت أو الاعتماد المباشر)."""
+    """FR-017: تعديل — متاح فقط بحالة pending (قبل فتح التصويت أو الاعتماد المباشر).
+
+    start_date/end_date = None: بدون تغيير. clear_*: مسح التاريخ — يُقبل فقط إذا
+    كان التاريخ اختياريًا (decision_dates_optional)، وإلا DecisionValidationError."""
+    if (clear_start_date or clear_end_date) and not decision_dates_optional():
+        raise DecisionValidationError("تاريخ بداية التنفيذ وتاريخ نهايته مطلوبان")
     access = CommitteeAccess(db, actor)
     decision = await load_decision(db, decision_id)
     committee = decision.committee  # محمَّلة مع القرار (loading.decision_options)
@@ -236,9 +258,9 @@ async def update_decision(
             "لا يمكن تعديل القرار بعد فتح التصويت أو اعتماده أو رفضه"
         )
 
-    effective_start = start_date if start_date is not None else decision.start_date
-    effective_end = end_date if end_date is not None else decision.end_date
-    if effective_end < effective_start:
+    effective_start = None if clear_start_date else (start_date if start_date is not None else decision.start_date)
+    effective_end = None if clear_end_date else (end_date if end_date is not None else decision.end_date)
+    if effective_start and effective_end and effective_end < effective_start:
         raise DecisionValidationError("تاريخ نهاية التنفيذ يجب أن يكون بعد تاريخ البداية أو يساويه")
     assert_within_committee_period(committee, field_label="تاريخ بداية القرار", value=effective_start)
     assert_within_committee_period(committee, field_label="تاريخ نهاية القرار", value=effective_end)
@@ -247,10 +269,8 @@ async def update_decision(
         decision.title = title
     if classification is not None:
         decision.classification = classification
-    if start_date is not None:
-        decision.start_date = start_date
-    if end_date is not None:
-        decision.end_date = end_date
+    decision.start_date = effective_start
+    decision.end_date = effective_end
     # المنفذون تُعاد إعادة اشتقاقهم دائمًا من عضوية اللجنة الحالية (قد
     # تكون تغيّرت منذ الإنشاء) — بلا حاجة لحقل مُدخَل، بنفس منطق الإنشاء.
     decision.assignees = _all_committee_members(committee)

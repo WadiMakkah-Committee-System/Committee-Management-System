@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background import run_detached
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, require_permission
+from app.core.extensions import USER_PROFILE_FLAGS, get_extensions
 from app.core.modules.registry import enabled_modules
 from app.db.session import get_db
 from app.models.role import DEPARTMENT_SCOPES
@@ -212,7 +213,20 @@ async def build_my_profile(db: AsyncSession, user: User) -> UserDetailOut:
     data["permission_scopes"] = user.permission_scopes
     data.update(await user_service.load_profile_extras(db, user_id=user.user_id))
     data["enabled_modules"] = enabled_modules()
+    data["feature_flags"] = await _feature_flags(db, user)
     return UserDetailOut.model_validate(data)
+
+
+async def _feature_flags(db: AsyncSession, user: User) -> dict[str, bool]:
+    """
+    الهدف: أعلام تعرضها الوحدات المفعلة للواجهة (نقطة التوسعة USER_PROFILE_FLAGS).
+    المخرجات: قاموس فارغ إذا ما فيه وحدة سجّلت شيء — بلا أي استعلام.
+    ملاحظة: للعرض فقط؛ كل الحماية في مسارات الوحدة نفسها.
+    """
+    flags: dict[str, bool] = {}
+    for handler in get_extensions(USER_PROFILE_FLAGS):
+        flags.update(await handler(db, user))
+    return flags
 
 
 @router.post("/me/active-role", response_model=UserDetailOut)

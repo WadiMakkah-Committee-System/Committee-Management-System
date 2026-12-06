@@ -27,7 +27,25 @@ export type SlotName =
   | 'tasks.list.top'
   | 'tasks.detail.extra'
   | 'decisions.detail.actions'
-  | 'decisions.list.top'
+
+/**
+ * صفحات في النواة تقبل تبويبات من الوحدات (2026-12-06). كل اسم = صفحة محددة:
+ * - 'decisions.page': صفحة القرارات (/decisions) — "كل القرارات" تبويب النواة الأول دائمًا.
+ */
+export type PageTabsName = 'decisions.page'
+
+/** تبويب تضيفه وحدة لصفحة في النواة. key يظهر في الرابط (?tab=key). */
+export interface ModuleTab {
+  key: string
+  label: string
+  icon?: LucideIcon
+  element: LazyExoticComponent<ComponentType>
+  /**
+   * يظهر حتى لمن ما يملك محتوى الصفحة الأساسي — مثل "القرارات المسندة" لمن وصله قرار
+   * وهو مو عضو في أي لجنة (الخادم يفحص كل عنصر).
+   */
+  standalone?: boolean
+}
 
 /** مكوّن تعرضه وحدة داخل فتحة؛ يستقبل سياق الصفحة (context) كما تمرره النواة. */
 export type SlotComponent = LazyExoticComponent<ComponentType<{ context?: Record<string, unknown> }>>
@@ -64,6 +82,8 @@ export interface ModuleManifest {
   slots: Partial<Record<SlotName, SlotComponent>>
   routes?: ModuleRoute[]
   navItems?: ModuleNavItem[]
+  /** تبويبات تضيفها الوحدة لصفحات النواة (PageTabsName). */
+  pageTabs?: Partial<Record<PageTabsName, ModuleTab[]>>
   /** مفتاحه = related_entity_type كما يكتبه الباك-إند (مثل gov_task). */
   notificationTypes?: Record<string, ModuleNotificationType>
 }
@@ -96,6 +116,15 @@ export function slotComponentsFor(name: SlotName, enabled: Set<string>): SlotCom
     if (component) result.push(component)
   }
   return result
+}
+
+/**
+ * الهدف: تبويبات صفحة في النواة من الوحدات المفعلة فقط.
+ * المدخلات: name — اسم الصفحة، enabled — الوحدات المفعلة.
+ * المخرجات: قائمة فارغة إذا لم تُفعَّل أي وحدة — فتبقى الصفحة بدون تبويبات.
+ */
+export function moduleTabsFor(name: PageTabsName, enabled: Set<string>): ModuleTab[] {
+  return MODULE_MANIFESTS.filter((m) => enabled.has(m.key)).flatMap((m) => m.pageTabs?.[name] ?? [])
 }
 
 /**

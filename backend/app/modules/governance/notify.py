@@ -1,11 +1,12 @@
 """
 الهدف:
-إشعارات مهام الجهات (داخل المنصة + بريد مختصر) — المرحلة 2.
+إشعارات الوحدة (داخل المنصة + بريد مختصر): مهام الجهات، وإسناد القرارات وتعميمها.
 
 المسؤولية:
 - notify_task_event: إشعار مهمة جهة (المرحلة 2).
-- notify_referral_event: إشعار إحالة قرار (المرحلة 3).
-كلاهما يكتب إشعارًا داخليًا لكل مستلم ويرسل بريدًا قصيرًا برابط الصفحة.
+- notify_decision_assignment_event: إشعار إسناد قرار (g0004).
+- notify_decision_share: إشعار تعميم قرار على أعضاء اللجنة (g0004).
+كلها تكتب إشعارًا داخليًا لكل مستلم وترسل بريدًا قصيرًا برابط الصفحة.
 
 التأثيرات الجانبية: كتابة في جدول notifications (جلسة مستقلة)، وإرسال بريد.
 لا يرفع استثناء أبدًا (نفس فلسفة notification_service) — يُستدعى عبر run_detached
@@ -31,8 +32,14 @@ logger = logging.getLogger(__name__)
 
 #: أنواع الكيانات في جدول notifications — الواجهة توجّهها (راجعي manifest.ts).
 RELATED_TYPE = "gov_task"
-REFERRAL_TYPE = "gov_referral"
-_PATHS = {RELATED_TYPE: "/tasks/entity/", REFERRAL_TYPE: "/decisions/referred/"}
+DECISION_ASSIGNMENT_TYPE = "gov_decision_assignment"
+DECISION_SHARE_TYPE = "gov_decision_share"
+# التعميم يفتح صفحة القرار نفسها (العضو يشوفها أصلًا)، والإسناد يفتح صفحة الإسناد.
+_PATHS = {
+    RELATED_TYPE: "/tasks/entity/",
+    DECISION_ASSIGNMENT_TYPE: "/decisions/assigned/",
+    DECISION_SHARE_TYPE: "/decisions/",
+}
 
 
 def page_link(related_type: str, entity_id: uuid.UUID) -> str | None:
@@ -48,11 +55,24 @@ async def notify_task_event(
     await _notify(recipient_ids, RELATED_TYPE, task_id, event_type, title, body, actor_user_id)
 
 
-async def notify_referral_event(
-    recipient_ids: set[uuid.UUID], *, referral_id: uuid.UUID, title: str, body: str, actor_user_id: uuid.UUID
+async def notify_decision_assignment_event(
+    recipient_ids: set[uuid.UUID],
+    *,
+    assignment_id: uuid.UUID,
+    event_type: str,
+    title: str,
+    body: str,
+    actor_user_id: uuid.UUID,
 ) -> None:
-    """إشعار إحالة قرار معتمد (gov_decision_referred)."""
-    await _notify(recipient_ids, REFERRAL_TYPE, referral_id, "gov_decision_referred", title, body, actor_user_id)
+    """إشعار إسناد قرار (gov_decision_assigned / gov_decision_replied / gov_decision_status)."""
+    await _notify(recipient_ids, DECISION_ASSIGNMENT_TYPE, assignment_id, event_type, title, body, actor_user_id)
+
+
+async def notify_decision_share(
+    recipient_ids: set[uuid.UUID], *, decision_id: uuid.UUID, title: str, body: str, actor_user_id: uuid.UUID
+) -> None:
+    """إشعار تعميم قرار (gov_decision_shared) — الرابط لصفحة القرار نفسها."""
+    await _notify(recipient_ids, DECISION_SHARE_TYPE, decision_id, "gov_decision_shared", title, body, actor_user_id)
 
 
 async def _notify(
