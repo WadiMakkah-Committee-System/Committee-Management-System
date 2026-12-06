@@ -13,9 +13,10 @@ def _fmt(d: date) -> str:
     return d.strftime("%Y-%m-%d")
 
 
-def assert_within_committee_period(committee: Committee, *, field_label: str, value: date) -> None:
+def assert_within_committee_period(committee: Committee, *, field_label: str, value: date | None) -> None:
     # اللجنة الدائمة بلا فترة (الهجرة 0037) — أي تاريخ مقبول.
-    if committee.start_date is None or committee.end_date is None:
+    # value=None: التاريخ غير مُدخل (تاريخ القرار اختياري مع وحدة الحوكمة — 0054) — لا شيء يُفحص.
+    if value is None or committee.start_date is None or committee.end_date is None:
         return
     if value < committee.start_date or value > committee.end_date:
         raise CommitteePeriodError(

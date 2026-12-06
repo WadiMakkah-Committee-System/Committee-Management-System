@@ -97,6 +97,15 @@ export function DecisionDetailPage() {
       'decisions.approve',
     ) === 'all' || (committee && committee.chair_user_id === user?.user_id)
 
+  // مع وحدة الحوكمة (feature_flags.decisions_secretary_can_issue — 2026-12-06): أمين السر
+  // يعتمد القرار ويرفق ملفاته مثل الرئيس (الخادم يفحص decisions.approve/attachments.add).
+  // التعديل والحذف وطرح التصويت تبقى للرئيس.
+  const flags = user?.feature_flags ?? {}
+  const isIssuingSecretary =
+    !!flags.decisions_secretary_can_issue && !!committee && committee.secretary_user_id === user?.user_id
+  const canApprove = !!canManage || isIssuingSecretary
+  const canAttach = !!canManage || isIssuingSecretary
+
   const isVoter =
     !!user &&
     !!committee &&
@@ -126,9 +135,9 @@ export function DecisionDetailPage() {
   const myVote = decision.votes.find((v) => v.voter.user_id === user?.user_id)
   const canVoteNow = decision.status === 'voting' && isVoter
   const canOpenVoting = canManage && decision.status === 'pending' && decision.classification === 'voting'
-  const canApproveFinal = canManage && decision.status === 'pending' && decision.classification === 'final'
+  const canApproveFinal = canApprove && decision.status === 'pending' && decision.classification === 'final'
   const canApproveAfterVote =
-    canManage && decision.status === 'voting' && decision.voting_closed_at !== null
+    canApprove && decision.status === 'voting' && decision.voting_closed_at !== null
 
   function handleUpdate(values: DecisionFormSubmitValues) {
     if (!decisionId) return
@@ -290,7 +299,10 @@ export function DecisionDetailPage() {
           {
             icon: <CalendarRange size={20} />,
             tone: 'bg-brand-teal/10 text-brand-teal',
-            value: `${formatDate(decision.start_date)} — ${formatDate(decision.end_date)}`,
+            value:
+              decision.start_date || decision.end_date
+                ? `${formatDate(decision.start_date)} — ${formatDate(decision.end_date)}`
+                : 'بدون تاريخ',
             label: 'فترة التنفيذ',
           },
           {
@@ -447,7 +459,7 @@ export function DecisionDetailPage() {
       )}
 
       {/* مرفقات القرار — اختياري، رئيسة اللجنة عادةً عند الإنشاء (راجعي DecisionFormModal) */}
-      {(attachments && attachments.length > 0) || canManage ? (
+      {(attachments && attachments.length > 0) || canAttach ? (
         <Card>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
             <Paperclip size={15} />
@@ -483,7 +495,7 @@ export function DecisionDetailPage() {
               <p className="text-xs text-text-muted">لا توجد مرفقات بعد.</p>
             )}
           </ul>
-          {canManage && (
+          {canAttach && (
             <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-primary">
               <Plus size={13} />
               إضافة مرفق
@@ -592,6 +604,7 @@ export function DecisionDetailPage() {
             onSubmit={handleUpdate}
             loading={updateMutation.isPending}
             serverError={editError}
+            datesOptional={!!flags.decision_dates_optional}
           />
           <ConfirmDialog
             open={deleteOpen}

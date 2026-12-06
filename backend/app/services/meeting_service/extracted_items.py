@@ -217,8 +217,8 @@ async def assign_extracted_item_as_decision(
     item_id: uuid.UUID,
     title: str | None,
     classification: DecisionClassification,
-    start_date,
-    end_date,
+    start_date,  # date | None — مطلوب ما لم يكن اختياريًا (decision_service.create_decision يفحص)
+    end_date,  # date | None — نفس السابق
 ) -> tuple[MeetingExtractedItem, Decision]:
     """FR-DEC-004/UC7: يحوّل البند إلى قرار حقيقي عبر
     decision_service.create_decision (يتحقق من decisions.create بنفسه،

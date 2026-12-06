@@ -1,7 +1,8 @@
 """
 الهدف:
 نماذج بيانات وحدة الحوكمة: الجهات ومسارات الإسناد (المرحلة 1)، ومهام الجهات
-وردودها ومرفقاتها ومسارها (المرحلة 2).
+وردودها ومرفقاتها ومسارها (المرحلة 2). نماذج إسناد القرارات وتعميمها في
+decision_models.py (g0004 — بدل إحالة القرارات اللي انشالت).
 
 المسؤولية:
 - GovEntity: جهة يمكن الإسناد منها أو إليها (لجنة دائمة / شخص / إدارة).
@@ -212,62 +213,6 @@ class GovTaskEvent(Base):
         UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )
     details: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-
-
-# ------------------------------------------------------------ المرحلة 3
-
-
-class GovDecisionReferral(Base):
-    """
-    إحالة قرار معتمد (من جدول decisions في النواة) إلى جهة — للاطلاع فقط.
-    لا تعدّل القرار ولا تُنشئ تصويتًا ولا ردودًا. نفس القرار لا يُحال لنفس الجهة مرتين.
-    """
-
-    __tablename__ = "gov_decision_referrals"
-
-    referral_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
-    )
-    decision_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("decisions.decision_id", ondelete="RESTRICT"), nullable=False
-    )
-    from_entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("gov_entities.entity_id", ondelete="RESTRICT"), nullable=False
-    )
-    to_entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("gov_entities.entity_id", ondelete="RESTRICT"), nullable=False
-    )
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="RESTRICT"), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-
-    from_entity: Mapped[GovEntity] = relationship(foreign_keys=[from_entity_id], lazy="joined")
-    to_entity: Mapped[GovEntity] = relationship(foreign_keys=[to_entity_id], lazy="joined")
-
-
-class GovReferralAttachment(Base):
-    __tablename__ = "gov_referral_attachments"
-
-    attachment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
-    )
-    referral_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("gov_decision_referrals.referral_id", ondelete="CASCADE"), nullable=False
-    )
-    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    mime_type: Mapped[str] = mapped_column(String(150), nullable=False)
-    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    storage_path: Mapped[str] = mapped_column(String(500), nullable=False)
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="RESTRICT"), nullable=False
-    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

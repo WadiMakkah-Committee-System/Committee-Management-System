@@ -206,6 +206,14 @@ export interface UserDetail extends User {
    * لا تمنح أي صلاحية. اختياري: جلسات محفوظة قبل الميزة.
    */
   enabled_modules?: string[]
+  /**
+   * أعلام من الوحدات المفعلة (نقطة التوسعة users.profile.flags — 2026-12-06). للعرض فقط،
+   * والحماية في الخادم. المعروفة حاليًا (من وحدة الحوكمة):
+   * - decision_dates_optional: تاريخا القرار اختياريان في فورم القرار.
+   * - decisions_secretary_can_issue: أمين السر يصدر القرار ويعتمده مثل الرئيس.
+   * - decisions_inbox: وصله قرار مسند أو معمّم — رابط "القرارات" يظهر له حتى بدون صلاحية عرضها.
+   */
+  feature_flags?: Record<string, boolean>
 }
 
 /** مرجع مختصر لإدارة — الإدارة الأم بصفحة التفاصيل. */
@@ -1163,8 +1171,9 @@ export interface Decision {
   title: string
   classification: DecisionClassification
   status: DecisionStatus
-  start_date: string
-  end_date: string
+  /** فارغان ممكن منذ 0054 (التاريخ اختياري مع وحدة الحوكمة — feature_flags.decision_dates_optional). */
+  start_date: string | null
+  end_date: string | null
   voting_opened_at: string | null
   voting_deadline: string | null
   voting_closed_at: string | null
@@ -1185,15 +1194,16 @@ export interface DecisionCreatePayload {
   meeting_id?: string | null
   title: string
   classification: DecisionClassification
-  start_date: string
-  end_date: string
+  start_date: string | null
+  end_date: string | null
 }
 
 export interface DecisionUpdatePayload {
   title?: string
   classification?: DecisionClassification
-  start_date?: string
-  end_date?: string
+  /** null = مسح التاريخ (يقبله الخادم فقط إذا كان التاريخ اختياريًا). */
+  start_date?: string | null
+  end_date?: string | null
 }
 
 /** فتح التصويت — options إلزامية (خياران على الأقل)، تكتبها رئيسة اللجنة بالكامل. */

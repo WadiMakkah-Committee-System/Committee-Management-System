@@ -204,6 +204,9 @@ class UserDetailOut(UserOut):
     # /users/me وتسجيل الدخول بدل مسار مستقل، فلا يضيف ذلك أي طلب شبكة.
     # الواجهة تستخدمها لإظهار فتحات الوحدة فقط؛ الحماية الفعلية بالباك-إند.
     enabled_modules: list[str] = Field(default_factory=list)
+    # أعلام من الوحدات المفعلة (نقطة التوسعة users.profile.flags — 2026-12-06)،
+    # مثل decision_dates_optional وdecisions_inbox. للعرض فقط.
+    feature_flags: dict[str, bool] = Field(default_factory=dict)
 
 
 # app.schemas.department.DepartmentDetailOut يشير إلى "UserOut" كـ Forward

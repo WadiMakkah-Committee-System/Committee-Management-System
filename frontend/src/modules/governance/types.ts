@@ -140,32 +140,25 @@ export interface GovTaskCreatePayload {
   end_date?: string | null
 }
 
-// ------------------------------------------------------------ المرحلة 3: إحالة القرارات المعتمدة
+// ------------------------------------------------------------ إسناد القرارات وتعميمها (g0004)
+// تطابق app/modules/governance/decision_schemas.py — بدل إحالة القرارات اللي انشالت.
+
+export type GovAssignmentStatus = GovTaskStatus
 
 export interface GovDecisionBrief {
   decision_id: string
   title: string
+  committee_id: string
   committee_name: string
   classification: string
-  start_date: string
-  end_date: string
+  start_date: string | null
+  end_date: string | null
+  meeting_id: string | null
+  meeting_title: string | null
   approved_at: string | null
 }
 
-export interface GovReferral {
-  referral_id: string
-  decision: GovDecisionBrief
-  from_entity: GovEntityBrief
-  to_entity: GovEntityBrief
-  referrer: GovPerson | null
-  note: string | null
-  my_side: 'incoming' | 'outgoing'
-  can_attach: boolean
-  attachments_count: number
-  created_at: string
-}
-
-export interface GovReferralAttachment {
+export interface GovAttachment {
   attachment_id: string
   file_name: string
   mime_type: string
@@ -174,18 +167,140 @@ export interface GovReferralAttachment {
   created_at: string
 }
 
-export interface GovReferralDetail extends GovReferral {
-  attachments: GovReferralAttachment[]
+export interface GovDecisionAssignment {
+  assignment_id: string
+  decision: GovDecisionBrief
+  from_entity: GovEntityBrief
+  to_entity: GovEntityBrief
+  sender: GovPerson | null
+  responsible: GovPerson | null
+  note: string | null
+  status: GovAssignmentStatus
+  my_side: 'incoming' | 'outgoing'
+  can_respond: boolean
+  can_reply: boolean
+  replies_count: number
+  attachments_count: number
+  completed_at: string | null
+  created_at: string
 }
 
-export interface GovDecisionReferralPanel {
-  can_refer: boolean
-  targets: GovEntityBrief[]
-  referrals: GovReferral[]
+export interface GovReply {
+  reply_id: string
+  body: string | null
+  author: GovPerson | null
+  author_side: 'incoming' | 'outgoing'
+  attachments: GovAttachment[]
+  is_edited: boolean
+  is_deleted: boolean
+  can_edit: boolean
+  editable_until: string | null
+  created_at: string
 }
 
-export interface GovReferralCreatePayload {
+export interface GovAssignmentEvent {
+  event_type: 'created' | 'status_changed' | 'replied' | 'reply_edited' | 'reply_deleted' | 'attachment_added'
+  actor_name: string | null
+  details: Record<string, unknown>
+  created_at: string
+}
+
+export interface GovDecisionDocument {
+  document_id: string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+}
+
+export interface GovDecisionAssignmentDetail extends GovDecisionAssignment {
+  attachments: GovAttachment[]
+  decision_documents: GovDecisionDocument[]
+  replies: GovReply[]
+  events: GovAssignmentEvent[]
+}
+
+export interface GovNewDecisionInput {
+  title: string
+  start_date?: string | null
+  end_date?: string | null
+}
+
+export interface GovDecisionAssignPayload {
+  committee_id: string
+  mode: 'existing' | 'new'
+  decision_ids?: string[]
+  new_decision?: GovNewDecisionInput
+  to_entity_ids: string[]
+  note?: string | null
+}
+
+export interface GovAssignResult {
+  created: GovDecisionAssignment[]
+  skipped: number
+  new_decision_id: string | null
+}
+
+export interface GovShare {
+  share_id: string
+  decision: GovDecisionBrief
+  shared_by: GovPerson | null
+  created_at: string
+}
+
+export interface GovSharePayload {
   decision_id: string
-  to_entity_id: string
-  note?: string
+  all_members?: boolean
+  user_ids?: string[]
 }
+
+export interface GovShareResult {
+  shared: number
+  skipped: number
+}
+
+export interface GovMemberOption {
+  user_id: string
+  full_name: string
+  already_shared: boolean
+}
+
+export interface GovDecisionAssignOption {
+  committee_id: string
+  committee_name: string
+  targets: GovEntityBrief[]
+  can_create_new: boolean
+  can_share: boolean
+}
+
+export interface GovMeetingDecisionItem {
+  decision_id: string
+  title: string
+  status: string
+  classification: string
+  awaiting_approval: boolean
+  selectable: boolean
+}
+
+export interface GovMeetingDecisionsGroup {
+  meeting_id: string
+  meeting_title: string
+  scheduled_at: string
+  committee_id: string
+  committee_name: string
+  decisions: GovMeetingDecisionItem[]
+}
+
+export interface GovDecisionPanel {
+  decision_id: string | null
+  decision_title: string | null
+  committee_id: string | null
+  can_assign: boolean
+  can_share: boolean
+  targets: GovEntityBrief[]
+  members: GovMemberOption[]
+  assignments: GovDecisionAssignment[]
+  shared_with: GovMemberOption[]
+}
+
+/** حدود ثابتة (نفس الخادم — decision_schemas.py). */
+export const GOV_DECISION_LIMITS = { files: 5, note: 2000, reply: 5000, editMinutes: 10 } as const

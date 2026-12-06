@@ -5,7 +5,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './api'
 import type {
-  GovReferralCreatePayload,
+  GovDecisionAssignmentDetail,
+  GovDecisionAssignPayload,
+  GovSharePayload,
   GovTaskCreatePayload,
   GovTaskStatus,
   GovEntityCreatePayload,
@@ -137,61 +139,108 @@ export function useUploadGovTaskAttachment(taskId: string) {
   return useMutation({ mutationFn: (file: File) => api.uploadGovTaskAttachment(taskId, file), onSuccess: invalidate })
 }
 
-// ------------------------------------------------------------ المرحلة 3: إحالة القرارات
+// ------------------------------------------------------------ إسناد القرارات وتعميمها (g0004)
 
-export const govReferralKeys = {
-  all: ['governance', 'referrals'] as const,
-  list: ['governance', 'referrals', 'list'] as const,
-  panel: (decisionId: string) => ['governance', 'referrals', 'panel', decisionId] as const,
-  detail: (id: string) => ['governance', 'referrals', 'detail', id] as const,
+export const govDecisionKeys = {
+  all: ['governance', 'decisions'] as const,
+  options: ['governance', 'decisions', 'options'] as const,
+  meetings: (committeeId?: string) => ['governance', 'decisions', 'meetings', committeeId ?? 'all'] as const,
+  list: ['governance', 'decisions', 'list'] as const,
+  shares: ['governance', 'decisions', 'shares'] as const,
+  detail: (id: string) => ['governance', 'decisions', 'detail', id] as const,
+  panel: (decisionId: string) => ['governance', 'decisions', 'panel', decisionId] as const,
 }
 
-export function useReferrals() {
-  return useQuery({ queryKey: govReferralKeys.list, queryFn: api.fetchReferrals })
+export function useDecisionAssignOptions() {
+  return useQuery({ queryKey: govDecisionKeys.options, queryFn: api.fetchDecisionAssignOptions, staleTime: 60_000 })
 }
 
-export function useDecisionReferralPanel(decisionId: string | undefined) {
+export function useMeetingDecisions(committeeId?: string, enabled = true) {
   return useQuery({
-    queryKey: govReferralKeys.panel(decisionId ?? ''),
-    queryFn: () => api.fetchDecisionReferralPanel(decisionId as string),
+    queryKey: govDecisionKeys.meetings(committeeId),
+    queryFn: () => api.fetchMeetingDecisions(committeeId),
+    enabled,
+  })
+}
+
+export function useDecisionAssignments() {
+  return useQuery({ queryKey: govDecisionKeys.list, queryFn: api.fetchDecisionAssignments })
+}
+
+export function useMyDecisionShares() {
+  return useQuery({ queryKey: govDecisionKeys.shares, queryFn: api.fetchMyShares })
+}
+
+export function useDecisionAssignment(assignmentId: string | undefined) {
+  return useQuery({
+    queryKey: govDecisionKeys.detail(assignmentId ?? ''),
+    queryFn: () => api.fetchDecisionAssignment(assignmentId as string),
+    enabled: !!assignmentId,
+  })
+}
+
+export function useDecisionPanel(decisionId: string | undefined) {
+  return useQuery({
+    queryKey: govDecisionKeys.panel(decisionId ?? ''),
+    queryFn: () => api.fetchDecisionPanel(decisionId as string),
     enabled: !!decisionId,
   })
 }
 
-export function useReferral(referralId: string | undefined) {
-  return useQuery({
-    queryKey: govReferralKeys.detail(referralId ?? ''),
-    queryFn: () => api.fetchReferral(referralId as string),
-    enabled: !!referralId,
-  })
-}
-
-function useInvalidateReferrals() {
+/** بعد أي تغيير: قوائم الوحدة + قائمة قرارات النواة (القرار الجديد من الإسناد يظهر فيها). */
+function useInvalidateDecisionData() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: govReferralKeys.all })
+  return () => {
+    queryClient.invalidateQueries({ queryKey: govDecisionKeys.all })
+    queryClient.invalidateQueries({ queryKey: ['decisions'] })
+  }
 }
 
-/** الإحالة ثم (اختياريًا) رفع المرفق — خطوتان مثل مرفقات المهام في النواة. */
-export function useCreateReferral() {
-  const invalidate = useInvalidateReferrals()
+export function useCreateDecisionAssignments() {
+  const invalidate = useInvalidateDecisionData()
   return useMutation({
-    mutationFn: async ({ payload, file }: { payload: GovReferralCreatePayload; file?: File | null }) => {
-      const referral = await api.createReferral(payload)
-      let attachmentError: unknown = null
-      if (file) {
-        try {
-          await api.uploadReferralAttachment(referral.referral_id, file)
-        } catch (err) {
-          attachmentError = err
-        }
-      }
-      return { referral, attachmentError }
-    },
+    mutationFn: ({ payload, files }: { payload: GovDecisionAssignPayload; files: File[] }) =>
+      api.createDecisionAssignments(payload, files),
     onSuccess: invalidate,
   })
 }
 
-export function useUploadReferralAttachment(referralId: string) {
-  const invalidate = useInvalidateReferrals()
-  return useMutation({ mutationFn: (file: File) => api.uploadReferralAttachment(referralId, file), onSuccess: invalidate })
+export function useShareDecision() {
+  const invalidate = useInvalidateDecisionData()
+  return useMutation({ mutationFn: (payload: GovSharePayload) => api.shareDecision(payload), onSuccess: invalidate })
+}
+
+/** تحديث الحالة والمحادثة: نحط الرد الراجع من الخادم مباشرة في ذاكرة التفاصيل بدل جلب جديد. */
+function useAssignmentWriter(assignmentId: string) {
+  const queryClient = useQueryClient()
+  return (detail: GovDecisionAssignmentDetail) => {
+    queryClient.setQueryData(govDecisionKeys.detail(assignmentId), detail)
+    queryClient.invalidateQueries({ queryKey: govDecisionKeys.list })
+  }
+}
+
+export function useUpdateAssignmentStatus(assignmentId: string) {
+  const write = useAssignmentWriter(assignmentId)
+  return useMutation({ mutationFn: (status: string) => api.updateAssignmentStatus(assignmentId, status), onSuccess: write })
+}
+
+export function useAddAssignmentReply(assignmentId: string) {
+  const write = useAssignmentWriter(assignmentId)
+  return useMutation({
+    mutationFn: ({ body, files }: { body: string; files: File[] }) => api.addAssignmentReply(assignmentId, body, files),
+    onSuccess: write,
+  })
+}
+
+export function useEditAssignmentReply(assignmentId: string) {
+  const write = useAssignmentWriter(assignmentId)
+  return useMutation({
+    mutationFn: ({ replyId, body }: { replyId: string; body: string }) => api.editAssignmentReply(assignmentId, replyId, body),
+    onSuccess: write,
+  })
+}
+
+export function useDeleteAssignmentReply(assignmentId: string) {
+  const write = useAssignmentWriter(assignmentId)
+  return useMutation({ mutationFn: (replyId: string) => api.deleteAssignmentReply(assignmentId, replyId), onSuccess: write })
 }
