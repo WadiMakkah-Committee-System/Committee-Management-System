@@ -40,6 +40,7 @@ committee.chair_user_id == actor.user_id مباشرة، وليس من قائمة
 الاستيراد القديم (task_service.X) يعمل كما هو.
 """
 
+from app.services.task_service.access import creatable_committee_ids
 from app.services.task_service.activity import get_task_activity
 from app.services.task_service.attachments import (
     add_attachment,
@@ -69,6 +70,7 @@ __all__ = [
     "TaskValidationError",
     "add_attachment",
     "create_task",
+    "creatable_committee_ids",
     "delete_attachment",
     "delete_task",
     "get_attachment_download",

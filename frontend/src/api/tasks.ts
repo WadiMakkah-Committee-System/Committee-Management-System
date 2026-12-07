@@ -23,6 +23,11 @@ export async function fetchTasks(): Promise<Task[]> {
   return data
 }
 
+export async function fetchCreatableCommitteeIds(): Promise<string[]> {
+  const { data } = await apiClient.get<{ committee_ids: string[] }>('/tasks/creatable-committees')
+  return data.committee_ids
+}
+
 export async function fetchTask(taskId: string): Promise<Task> {
   const { data } = await apiClient.get<Task>(`/tasks/${taskId}`)
   return data

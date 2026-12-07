@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useCommittees } from '@/hooks/useCommittees'
 import {
+  useCreatableCommitteeIds,
   useCreateTask,
   useDeleteTask,
   usePrefetchTask,
@@ -43,7 +44,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Avatar } from '@/components/ui/Avatar'
 import { useToast } from '@/components/ui/Toast'
 import { TaskFormModal, type TaskFormSubmitValues } from './TaskFormModal'
-import { cn, extractErrorMessage, formatDate } from '@/lib/utils'
+import { cn, extractErrorMessage, formatDate, scopeFor } from '@/lib/utils'
 import type { Task, TaskStatus } from '@/types'
 
 /**
@@ -92,6 +93,7 @@ export function TasksPage() {
   const user = useAuthStore((s) => s.user)
   const { data: tasks, isLoading, isError, refetch } = useTasks()
   const { data: committees } = useCommittees()
+  const { data: creatableCommitteeIds } = useCreatableCommitteeIds()
   const createMutation = useCreateTask()
   const updateMutation = useUpdateTask()
   const deleteMutation = useDeleteTask()
@@ -110,8 +112,19 @@ export function TasksPage() {
 
   const chairableCommittees = useMemo(() => {
     if (!committees || !user) return []
-    return committees.filter((c) => c.chair_user_id === user.user_id)
-  }, [committees, user])
+    if (scopeFor(user, 'tasks.create') === 'all') return committees
+    // إصلاح بلاغ لجين 2026-12: قبل هذا التعديل كان الفحص هنا يقتصر على
+    // chair_user_id فقط — فعضو (غير رئيس) مُنح tasks.create من شاشة
+    // الأدوار والصلاحيات على مستوى دور اللجنة (أمين سر مثلًا) لا يظهر
+    // له الزر رغم أن الباك-إند كان سيقبل طلبه فعليًا. useCreatableCommitteeIds
+    // يجلب هذه الصلاحية بنفس مصدر الحقيقة الذي يفحصه الباك-إند تمامًا
+    // (CommitteeAccess.committee_ids_with_code — راجعي GET
+    // /tasks/creatable-committees). creatableCommitteeIds قد تكون
+    // undefined لحظيًا قبل اكتمال التحميل — Set فارغ حينها (لا يُسقط أي
+    // لجنة كانت ستظهر أصلًا عبر chair_user_id).
+    const grantedIds = new Set(creatableCommitteeIds ?? [])
+    return committees.filter((c) => c.chair_user_id === user.user_id || grantedIds.has(c.committee_id))
+  }, [committees, user, creatableCommitteeIds])
 
   // إصلاح 2026-09-14 (بلاغ لاما — قاعدة عمل: لا يجوز إنشاء مهمة جديدة
   // للجنة منتهية): chairableCommittees أعلاه يبقى كما هو (يُستخدَم أيضًا

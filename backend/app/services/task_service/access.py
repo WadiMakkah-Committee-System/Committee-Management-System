@@ -6,10 +6,13 @@
 
 import uuid
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models.committee import Committee
 from app.models.task import Task
 from app.models.user import User
 from app.services.committee_access import CommitteeAccess, system_scope_allows
+from app.services.task_service.codes import _CREATE
 from app.services.task_service.errors import TaskForbiddenError, TaskValidationError
 
 
@@ -58,3 +61,20 @@ def _committee_member_ids(committee: Committee) -> set[uuid.UUID]:
 def _validate_assignee_membership(committee: Committee, assignee_user_id: uuid.UUID) -> None:
     if assignee_user_id not in _committee_member_ids(committee):
         raise TaskValidationError("لا يمكن إسناد المهمة لمستخدم ليس عضوًا في اللجنة المرتبطة")
+
+
+async def creatable_committee_ids(db: AsyncSession, actor: User) -> set[uuid.UUID]:
+    """
+    اللجان التي يملك فيها actor صلاحية tasks.create فعليًا عبر دور اللجنة
+    تحديدًا (رئيس/عضو) — بمعزل عن نطاق System Role 'all' (الفرونت يتعامل
+    معه بعرض كل اللجان، راجعي TasksPage.tsx chairableCommittees).
+
+    إصلاح بلاغ لجين 2026-12 (نفس نمط meeting_service.access.
+    schedulable_committee_ids بالضبط): زر "مهمة جديدة" كان لا يظهر لمن
+    مُنح tasks.create صراحة من شاشة الأدوار والصلاحيات على مستوى دور
+    اللجنة (أمين سر مثلًا) إن لم يكن رئيسها بالاسم — الفرونت كان يفحص
+    فقط chair_user_id، متجاهلاً منح دور اللجنة نفسه رغم أن الباك-إند
+    (crud.create_task عبر _require_access أعلاه) يتحقق منه بشكل صحيح
+    أصلًا عند الإنشاء الفعلي.
+    """
+    return await CommitteeAccess(db, actor).committee_ids_with_code(_CREATE)

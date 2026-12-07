@@ -16,6 +16,7 @@ from app.core.dependencies import CurrentUser
 from app.db.session import get_db
 from app.schemas.committee import CommitteeMemberUserOut
 from app.schemas.task import (
+    CreatableCommitteesOut,
     TaskActivityEntry,
     TaskAttachmentOut,
     TaskCreate,
@@ -87,6 +88,24 @@ async def create_task(
 async def list_tasks(current_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> list[TaskOut]:
     tasks = await task_service.list_tasks(db, actor=current_user)
     return [TaskOut.model_validate(t) for t in tasks]
+
+
+@router.get("/creatable-committees", response_model=CreatableCommitteesOut)
+async def creatable_committees(
+    current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> CreatableCommitteesOut:
+    """
+    اللجان التي يملك فيها المستخدم صلاحية tasks.create تحديدًا عبر دور
+    اللجنة (رئيس/عضو) — تكمّل فحص الفرونت الحالي (نطاق النظام 'all' أو
+    chair_user_id) بصلاحية دور اللجنة الممنوحة فعليًا. راجعي
+    task_service.access.creatable_committee_ids وTasksPage.tsx
+    chairableCommittees لتفاصيل الإصلاح الكامل (بلاغ لجين 2026-12).
+
+    قبل مسار /{task_id} عمدًا — وإلا يلتقطه FastAPI كمعرّف مهمة (نص
+    غير صالح كـUUID فيفشل التحقق بدل تنفيذ هذا المسار).
+    """
+    committee_ids = await task_service.creatable_committee_ids(db, current_user)
+    return CreatableCommitteesOut(committee_ids=list(committee_ids))
 
 
 @router.get("/{task_id}", response_model=TaskOut)

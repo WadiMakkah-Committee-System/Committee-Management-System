@@ -12,7 +12,7 @@
  *   بالضبط (فشل رفع المرفق لا يفشّل الإسناد نفسه، فقط تحذير بالتوست).
  */
 import { useEffect, useState, type FormEvent } from 'react'
-import { Send } from 'lucide-react'
+import { Paperclip, Send } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
 import { Input } from '@/components/ui/Input'
@@ -149,10 +149,18 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
           <DateField label="تاريخ البداية (اختياري)" value={startDate} onChange={setStartDate} />
           <DateField label="تاريخ النهاية (اختياري)" value={endDate} onChange={setEndDate} min={startDate || undefined} />
         </div>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-text-primary">مرفق (اختياري)</span>
-          <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs text-text-secondary" />
-        </label>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-1.5 text-sm font-medium text-text-primary">
+            <Paperclip size={14} />
+            مرفق (اختياري)
+          </label>
+          <input
+            type="file"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="text-sm text-text-secondary file:ml-3 file:rounded-sm file:border-0 file:bg-brand-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-primary"
+          />
+          {file && <p className="text-xs text-text-muted">تم اختيار: {file.name}</p>}
+        </div>
         {error && (
           <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{error}</p>
         )}
