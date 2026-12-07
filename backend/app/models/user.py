@@ -180,6 +180,19 @@ class User(Base):
     # ------------------------------------------------------------------
 
     def _assignment_rows(self) -> list[dict]:
+        """
+        تعيينات المستخدم (إدارة + دور) كما حُمِّلت على مسار المصادقة.
+
+        القيمة المحمَّلة حاليًا أولًا؛ وإن أعاد تحميلٌ لاحق بنفس الطلب
+        (populate_existing) العمودَ لحالة غير محمَّلة، نرجع لآخر نسخة محفوظة
+        (راجعي _remember_assignment_rows في user_department_role.py). بلا
+        أي منهما يبقى خطأ raiseload الواضح كما هو.
+        """
+        if "department_assignment_rows" in self.__dict__:
+            return list(self.__dict__["department_assignment_rows"] or [])
+        cached = self.__dict__.get("_assignment_rows_cache")
+        if cached is not None:
+            return list(cached)
         return list(self.department_assignment_rows or [])
 
     def _primary_department_ids(self, *, children: bool = False, parent: bool = False) -> set[uuid.UUID]:
