@@ -360,7 +360,7 @@ export function TasksPage() {
       </div>
 
       {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
-      <Slot name="tasks.list.top" context={{ viewMode }} />
+      <Slot name="tasks.list.top" context={{ viewMode, search }} />
 
       {isLoading ? (
         <Card className="overflow-hidden p-0">

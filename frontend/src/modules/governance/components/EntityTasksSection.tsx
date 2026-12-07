@@ -23,7 +23,12 @@ import { AssignEntityTaskModal } from './AssignEntityTaskModal'
 
 type Side = 'incoming' | 'outgoing'
 
-export default function EntityTasksSection() {
+interface Props {
+  /** يصل عبر Slot من TasksPage.tsx — راجعي تعليق search أدناه. */
+  context?: { search?: string }
+}
+
+export default function EntityTasksSection({ context }: Props) {
   const navigate = useNavigate()
   const tasksQuery = useGovTasks()
   const optionsQuery = useGovAssignOptions()
@@ -32,12 +37,20 @@ export default function EntityTasksSection() {
 
   const tasks = tasksQuery.data ?? []
   const options = optionsQuery.data ?? []
+  // بلاغ لجين 2026-12: صندوق بحث صفحة المهام ("ابحث باسم المهمة...") كان
+  // يفلتر مهام النواة فقط — هذا القسم (مهام الجهات) مستقل تمامًا عنه
+  // فيعرض كل شي دائمًا بغض النظر عمّا يُكتَب. الحل: نفس منطق الفلترة
+  // بالضبط (contains، غير حساس لحالة الأحرف) مطبَّق هنا أيضًا على العنوان.
+  const search = context?.search?.trim().toLowerCase() ?? ''
   const bySide = useMemo(
-    () => ({
-      incoming: tasks.filter((t) => t.my_side === 'incoming'),
-      outgoing: tasks.filter((t) => t.my_side === 'outgoing'),
-    }),
-    [tasks],
+    () => {
+      const base = search ? tasks.filter((t) => t.title.toLowerCase().includes(search)) : tasks
+      return {
+        incoming: base.filter((t) => t.my_side === 'incoming'),
+        outgoing: base.filter((t) => t.my_side === 'outgoing'),
+      }
+    },
+    [tasks, search],
   )
   // التبويب الافتراضي (قبل أن يختار المستخدم): الصادرة لمن ليس لديه وارد.
   const activeSide: Side = side ?? (bySide.incoming.length === 0 && bySide.outgoing.length > 0 ? 'outgoing' : 'incoming')
@@ -89,7 +102,11 @@ export default function EntityTasksSection() {
         <p className="text-sm text-danger">تعذّر تحميل مهام الجهات</p>
       ) : visible.length === 0 ? (
         <p className="py-4 text-center text-sm text-text-muted">
-          {activeSide === 'incoming' ? 'لا توجد مهام واردة لجهتك' : 'لم تُسند أي مهمة من لجنتك بعد'}
+          {search
+            ? 'لا توجد نتائج مطابقة'
+            : activeSide === 'incoming'
+              ? 'لا توجد مهام واردة لجهتك'
+              : 'لم تُسند أي مهمة من لجنتك بعد'}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
