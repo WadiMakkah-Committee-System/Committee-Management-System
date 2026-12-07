@@ -104,3 +104,29 @@ User.department_assignment_rows = column_property(
     deferred=True,
     raiseload=True,
 )
+
+
+# --------------------------------------------------------------------------
+# إصلاح 2026-12-07 (خطأ 500 عند إنشاء اجتماع — بلاغ لاما): تحميل مستخدم موجود
+# أصلًا بالجلسة بـpopulate_existing (مثل load_committee بأعضائها، والمستخدم
+# الحالي أحدهم) يعيد عمود التعيينات المؤجَّل لحالة "غير محمَّل" (raiseload)،
+# فيفشل أي فحص نطاق "إدارته" بعدها بنفس الطلب. نحفظ آخر قيمة محمَّلة فعلًا
+# بنسخة على الكائن نفسه (خارج حالة SQLAlchemy) يرجع لها User._assignment_rows.
+# --------------------------------------------------------------------------
+from sqlalchemy import event  # noqa: E402
+
+_ROWS_KEY = "department_assignment_rows"
+
+
+def _remember_assignment_rows(target: User, *_args) -> None:
+    """
+    الهدف: حفظ نسخة من تعيينات المستخدم كلما حُمِّل العمود فعليًا.
+    المدخلات: target — كائن المستخدم بعد تحميله أو تحديثه من قاعدة البيانات.
+    التأثيرات الجانبية: يكتب User._assignment_rows_cache على الكائن فقط (لا DB).
+    """
+    if _ROWS_KEY in target.__dict__:
+        target.__dict__["_assignment_rows_cache"] = list(target.__dict__[_ROWS_KEY] or [])
+
+
+event.listen(User, "load", _remember_assignment_rows)
+event.listen(User, "refresh", _remember_assignment_rows)
