@@ -114,3 +114,13 @@ class TaskActivityEntry(BaseModel):
     label: str
     actor: CommitteeMemberUserOut | None
     occurred_at: datetime
+
+
+class CreatableCommitteesOut(BaseModel):
+    """GET /tasks/creatable-committees — اللجان التي يملك المستخدم فيها
+    tasks.create عبر دور اللجنة تحديدًا (رئيس/عضو) — راجعي
+    task_service.access.creatable_committee_ids للتفاصيل الكاملة
+    (إصلاح بلاغ لجين 2026-12: زر "مهمة جديدة" لا يظهر لأمين سر مُنح
+    الصلاحية من شاشة الأدوار والصلاحيات)."""
+
+    committee_ids: list[uuid.UUID]

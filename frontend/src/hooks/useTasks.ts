@@ -15,6 +15,20 @@ export function useTasks() {
 }
 
 /**
+ * اللجان التي يملك فيها المستخدم الحالي tasks.create فعليًا عبر دور
+ * اللجنة (لا الرئاسة فقط) — راجعي TasksPage.tsx chairableCommittees
+ * وtask_service.access.creatable_committee_ids (إصلاح بلاغ لجين 2026-12،
+ * نفس نمط useSchedulableCommitteeIds بوحدة الاجتماعات بالضبط).
+ */
+export function useCreatableCommitteeIds() {
+  return useQuery({
+    queryKey: ['tasks', 'creatable-committees'] as const,
+    queryFn: tasksApi.fetchCreatableCommitteeIds,
+    staleTime: 60_000,
+  })
+}
+
+/**
  * تحميل مسبق لتفاصيل مهمة عند مرور الماوس على رابطها (تحسين أداء 2026-10-24) —
  * لو البيانات حديثة أصلًا بالكاش (staleTime) لا يُرسَل أي طلب.
  */
