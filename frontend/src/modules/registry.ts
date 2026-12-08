@@ -26,6 +26,7 @@ export type SlotName =
   | 'tasks.form.assignee'
   | 'tasks.list.top'
   | 'tasks.detail.extra'
+  | 'decisions.list.top'
   | 'decisions.detail.actions'
 
 /**

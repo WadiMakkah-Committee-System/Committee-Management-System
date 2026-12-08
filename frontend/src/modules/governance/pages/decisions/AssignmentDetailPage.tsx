@@ -33,6 +33,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TASK_STATUS_META, TaskStatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { FilePreviewModal } from '@/components/ui/FilePreviewModal'
 import { cn, extractErrorMessage, formatDate, formatDateTime } from '@/lib/utils'
 import { fetchAssignmentFileBlob } from '../../api'
 import {
@@ -73,7 +74,9 @@ export function AssignmentDetailPage() {
   const { assignmentId = '' } = useParams()
   const navigate = useNavigate()
   const { showToast } = useToast()
-  const { data: a, isLoading, isError, error, refetch } = useDecisionAssignment(assignmentId)
+  const { data: a, isLoading, isError, error, refetch } = useDecisionAssignment(assignmentId, {
+    refetchIntervalMs: 5_000,
+  })
   const updateStatus = useUpdateAssignmentStatus(assignmentId)
   const addReply = useAddAssignmentReply(assignmentId)
   const editReply = useEditAssignmentReply(assignmentId)
@@ -84,6 +87,10 @@ export function AssignmentDetailPage() {
   const [files, setFiles] = useState<File[]>([])
   const [editing, setEditing] = useState<{ replyId: string; body: string } | null>(null)
   const [deleting, setDeleting] = useState<GovReply | null>(null)
+  // معاينة مرفق بالنقر عليه بدل التحميل الإجباري (طلب لجين 2026-12-08 — نفس مهام الجهات).
+  const [previewFile, setPreviewFile] = useState<
+    { kind: 'attachments' | 'decision-documents'; fileId: string; fileName: string; mimeType: string } | null
+  >(null)
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
@@ -158,7 +165,7 @@ export function AssignmentDetailPage() {
       <div className="flex items-start gap-3">
         <button
           type="button"
-          onClick={() => navigate('/decisions?tab=assigned')}
+          onClick={() => navigate('/decisions')}
           aria-label="العودة إلى القرارات المسندة"
           className="mt-1 rounded-sm p-1 text-text-muted hover:bg-bg-app hover:text-text-primary"
         >
@@ -249,11 +256,16 @@ export function AssignmentDetailPage() {
             <ul className="flex flex-col gap-2">
               {assignment.decision_documents.map((doc) => (
                 <li key={doc.document_id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFile({ kind: 'decision-documents', fileId: doc.document_id, fileName: doc.file_name, mimeType: doc.mime_type })}
+                    className="flex min-w-0 items-center gap-1.5 text-right hover:underline"
+                    title="معاينة"
+                  >
                     <FileText size={13} className="shrink-0 text-text-muted" />
                     <span className="truncate">{doc.file_name}</span>
                     <span className="shrink-0 text-[11px] text-text-muted">(مرفق القرار)</span>
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => download('decision-documents', doc.document_id, doc.file_name)}
@@ -265,12 +277,17 @@ export function AssignmentDetailPage() {
               ))}
               {assignment.attachments.map((f) => (
                 <li key={f.attachment_id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="min-w-0">
-                    <span className="block truncate">{f.file_name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFile({ kind: 'attachments', fileId: f.attachment_id, fileName: f.file_name, mimeType: f.mime_type })}
+                    className="min-w-0 text-right hover:underline"
+                    title="معاينة"
+                  >
+                    <span className="block truncate text-text-primary">{f.file_name}</span>
                     <span className="text-[11px] text-text-muted">
                       {f.uploaded_by_name} · {formatDate(f.created_at)}
                     </span>
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => download('attachments', f.attachment_id, f.file_name)}
@@ -343,8 +360,9 @@ export function AssignmentDetailPage() {
                             <li key={f.attachment_id}>
                               <button
                                 type="button"
-                                onClick={() => download('attachments', f.attachment_id, f.file_name)}
+                                onClick={() => setPreviewFile({ kind: 'attachments', fileId: f.attachment_id, fileName: f.file_name, mimeType: f.mime_type })}
                                 className="inline-flex items-center gap-1 text-xs text-brand-primary hover:underline"
+                                title="معاينة"
                               >
                                 <Paperclip size={12} /> {f.file_name}
                               </button>
@@ -437,6 +455,17 @@ export function AssignmentDetailPage() {
         confirmLabel="حذف"
         loading={deleteReply.isPending}
       />
+
+      {previewFile && (
+        <FilePreviewModal
+          open
+          onClose={() => setPreviewFile(null)}
+          fileName={previewFile.fileName}
+          mimeType={previewFile.mimeType}
+          fetchBlob={() => fetchAssignmentFileBlob(assignmentId, previewFile.kind, previewFile.fileId)}
+          onDownload={() => download(previewFile.kind, previewFile.fileId, previewFile.fileName)}
+        />
+      )}
     </div>
   )
 }

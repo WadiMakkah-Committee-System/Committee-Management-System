@@ -2,6 +2,7 @@ import { Suspense, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { moduleTabsFor, useEnabledModules } from '@/modules/registry'
 import { Spinner } from '@/components/ui/Spinner'
+import { Slot } from '@/components/Slot'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Clock3, Eye, Gavel, Plus, Trash2, Vote } from 'lucide-react'
 import { useCommittees } from '@/hooks/useCommittees'
@@ -263,6 +264,10 @@ export function DecisionsPage() {
       </div>
 
       <SearchInput value={search} onChange={setSearch} placeholder="ابحث باسم القرار..." />
+
+      {/* فتحة للوحدات: القرارات المسندة (decisions.list.top) — مضمّنة هنا بنفس بنية
+          tasks.list.top في صفحة المهام، بدل تبويب منفصل (طلب لجين 2026-12-08). */}
+      <Slot name="decisions.list.top" context={{ search }} />
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
