@@ -185,7 +185,10 @@ export function EntityTaskDetailPage() {
             <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
               <Paperclip size={15} /> المرفقات
             </h2>
-            {task.can_respond && (
+            {/* إصلاح 2026-12 (بلاغ لجين): الرفع متاح لطرفي المهمة كلاهما (المُسنِد
+                والمسؤول بالجهة المستلمة)، لا المستلم فقط — راجعي can_reply
+                بالباك-إند (نفس شرط زر "رد" تحديدًا، عمدًا لا شرط منفصل). */}
+            {task.can_reply && (
               <>
                 <input ref={fileInput} type="file" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
                 <Button size="sm" variant="ghost" loading={upload.isPending} icon={<Upload size={14} />} onClick={() => fileInput.current?.click()}>

@@ -21,7 +21,9 @@
 قواعد العمل:
 1) المرسل يجب أن يكون عضوًا في اللجنة المُسنِدة ويملك gov.tasks.assign فيها.
 2) لا إسناد إلا عبر مسار نشط allow_task إلى جهة نشطة (لا إسناد للأعلى).
-3) الحالة والمرفقات للجهة المستلمة فقط (can_respond). الرد للطرفين (can_reply).
+3) الحالة: الجهة المستلمة فقط (can_respond). المرفقات والرد: طرفا المهمة
+   كلاهما (can_respond أو is_sender_side — نفس منطق can_reply بالضبط،
+   تصحيح 2026-12 — راجعي add_attachment أدناه).
 4) المهمة المكتملة لا تقبل تغيير حالة إلا بإعادة فتحها من المسؤول نفسه.
 5) المهمة غير المرئية تُعامل كغير موجودة (404) — منع IDOR وكشف الوجود.
 
@@ -460,13 +462,18 @@ async def add_attachment(
     db: AsyncSession, *, actor: User, task_id: uuid.UUID, file_name: str, mime_type: str, content: bytes
 ) -> GovTaskAttachmentOut:
     """
-    رفع مرفق — الجهة المستلمة فقط (can_respond).
+    رفع مرفق — المسؤول بالجهة المستلمة (can_respond) أو الطرف المُسنِد
+    (is_sender_side)، بنفس منطق can_reply بالضبط (طلب لجين 2026-12:
+    "الي يسند المهمة يحط مرفقات نفس والي المهمة مسندة له يقدر يرفق أكثر
+    من واحد" — الطرفان يرفعان، لا الجهة المستلمة فقط). كانت مقيَّدة
+    بـcan_respond وحدها، فحتى مرفق المُسنِد وقت الإنشاء نفسه (AssignEntityTaskModal)
+    كان يفشل صامتًا (بلاغ لجين 2026-12).
     التخزين: storage_client الحالي (Supabase أو محلي) بمسار governance/tasks/<task>/<attachment>.
     الحد: MAX_DOCUMENT_UPLOAD_MB (نفس حد وثائق النظام).
     """
     task, scope = await _load_visible(db, actor, task_id)
-    if not access.can_respond(scope, task):
-        raise GovTaskForbidden("رفع المرفقات متاح للمسؤول في الجهة المستلمة فقط")
+    if not (access.can_respond(scope, task) or access.is_sender_side(scope, task)):
+        raise GovTaskForbidden("رفع المرفقات متاح لطرفي المهمة (المُسنِد والمسؤول بالجهة المستلمة) فقط")
     check_upload(content)
 
     attachment_id = uuid.uuid4()
