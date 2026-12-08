@@ -1,19 +1,28 @@
 /**
- * الهدف: تبويب "القرارات المسندة" في صفحة القرارات (وحدة الحوكمة — DEC-ASG-FR-050/051).
+ * الهدف: قسم "القرارات المسندة" داخل صفحة القرارات (فتحة decisions.list.top) —
+ * إسناد القرارات (g0004).
  *
  * المسؤولية:
  * - "الوارد": القرارات المسندة لجهتي (بحالتها) + المعمّمة لي (وسم "للاطلاع").
  * - "الصادر": ما أسندته لجنتي.
  * - زر "إسناد قرار" لمن يقدر يسند من لجنة واحدة على الأقل.
- * - تبويب مستقل (standalone): يظهر حتى لمن ما يملك قرارات اللجان (مثل الرئيس التنفيذي).
+ *
+ * تعديل 2026-12-08 (طلب لجين): كان هذا القسم تبويبًا مستقلًا منفصلًا
+ * (decisions.page pageTabs) بنفس فكرة "standalone" — الآن أصبح فتحة
+ * (Slot) مضمّنة أعلى صفحة القرارات تمامًا، بنفس البنية والمنطق المستخدَمين
+ * في "مهام الجهات" (EntityTasksSection — tasks.list.top):
+ * - نفس تصميم البطاقة (شريط أزرق + أيقونة + عنوان ووصف + تبويب وارد/صادر).
+ * - يختفي كليًا إن لم تكن لدى المستخدم قرارات مسندة ولا صلاحية إسناد —
+ *   فتبقى صفحة القرارات كما هي تمامًا لبقية المستخدمين (بدل تبويب فارغ).
+ * - صندوق بحث صفحة القرارات يفلتر هذا القسم أيضًا (نفس إصلاح بلاغ مهام
+ *   الجهات — contains غير حساس لحالة الأحرف على عنوان القرار).
  */
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Forward, Inbox, MessageSquare, Paperclip, Send } from 'lucide-react'
+import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { ErrorState } from '@/components/ui/ErrorState'
-import { CardSkeleton } from '@/components/ui/Skeleton'
 import { TaskStatusBadge } from '@/components/ui/StatusBadge'
 import { cn, formatDate } from '@/lib/utils'
 import { useDecisionAssignOptions, useDecisionAssignments, useMyDecisionShares } from '../../hooks'
@@ -24,7 +33,12 @@ import { senderText } from '../../components/decisions/utils'
 type Side = 'incoming' | 'outgoing'
 type Row = { kind: 'assignment'; item: GovDecisionAssignment } | { kind: 'share'; item: GovShare }
 
-export default function AssignedDecisionsTab() {
+interface Props {
+  /** يصل عبر Slot من DecisionsPage.tsx — نفس نمط EntityTasksSection. */
+  context?: { search?: string }
+}
+
+export default function AssignedDecisionsTab({ context }: Props) {
   const navigate = useNavigate()
   const assignments = useDecisionAssignments()
   const shares = useMyDecisionShares()
@@ -32,71 +46,82 @@ export default function AssignedDecisionsTab() {
   const [side, setSide] = useState<Side | null>(null)
   const [assignOpen, setAssignOpen] = useState(false)
 
+  const search = context?.search?.trim().toLowerCase() ?? ''
   const rows = useMemo(() => {
-    const list = assignments.data ?? []
+    const matches = (title: string) => !search || title.toLowerCase().includes(search)
+    const list = (assignments.data ?? []).filter((a) => matches(a.decision.title))
     const incoming: Row[] = [
       ...list.filter((a) => a.my_side === 'incoming').map((item) => ({ kind: 'assignment' as const, item })),
-      ...(shares.data ?? []).map((item) => ({ kind: 'share' as const, item })),
+      ...(shares.data ?? [])
+        .filter((s) => matches(s.decision.title))
+        .map((item) => ({ kind: 'share' as const, item })),
     ].sort((a, b) => b.item.created_at.localeCompare(a.item.created_at))
     const outgoing: Row[] = list.filter((a) => a.my_side === 'outgoing').map((item) => ({ kind: 'assignment' as const, item }))
     return { incoming, outgoing }
-  }, [assignments.data, shares.data])
+  }, [assignments.data, shares.data, search])
 
-  const canAssign = (options.data ?? []).some((o) => o.targets.length > 0)
+  const optionsData = options.data ?? []
+  const canAssign = optionsData.some((o) => o.targets.length > 0)
   const activeSide: Side = side ?? (rows.incoming.length === 0 && rows.outgoing.length > 0 ? 'outgoing' : 'incoming')
   const visible = rows[activeSide]
 
-  if (assignments.isLoading || shares.isLoading) {
-    return (
-      <div className="flex flex-col gap-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <CardSkeleton key={i} />
-        ))}
-      </div>
-    )
-  }
-  if (assignments.isError || shares.isError) {
-    return <ErrorState onRetry={() => (assignments.refetch(), shares.refetch())} />
-  }
+  if (assignments.isLoading || shares.isLoading || options.isLoading) return null
+  const totalAssignments = (assignments.data ?? []).length + (shares.data ?? []).length
+  if (totalAssignments === 0 && optionsData.length === 0) return null
 
   return (
-    <div className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-4 border-info/30 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label="اتجاه القرارات المسندة" className="inline-flex w-fit items-center gap-0.5 rounded-sm border border-border-default bg-bg-surface p-0.5">
-          {(['incoming', 'outgoing'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="tab"
-              aria-selected={activeSide === s}
-              onClick={() => setSide(s)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors',
-                activeSide === s ? 'bg-info text-white' : 'text-text-muted hover:text-text-primary',
-              )}
-            >
-              {s === 'incoming' ? <Inbox size={13} /> : <Send size={13} />}
-              {s === 'incoming' ? 'الوارد' : 'الصادر'} ({rows[s].length})
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <span className="flex size-9 items-center justify-center rounded-sm bg-info-bg text-info">
+            <Forward size={18} />
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-text-primary">القرارات المسندة</h2>
+            <p className="text-xs text-text-muted">قرارات مسندة ومعمَّمة بين اللجان والجهات — يطّلع عليها كل الأعضاء ويتابعها المسؤول</p>
+          </div>
         </div>
-        {canAssign && (
-          <Button icon={<Forward size={16} />} onClick={() => setAssignOpen(true)}>
-            إسناد قرار
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <div role="tablist" aria-label="اتجاه القرارات المسندة" className="inline-flex items-center gap-0.5 rounded-sm border border-border-default bg-bg-surface p-0.5">
+            {(['incoming', 'outgoing'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="tab"
+                aria-selected={activeSide === s}
+                onClick={() => setSide(s)}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors',
+                  activeSide === s ? 'bg-info text-white' : 'text-text-muted hover:text-text-primary',
+                )}
+              >
+                {s === 'incoming' ? <Inbox size={13} /> : <Send size={13} />}
+                {s === 'incoming' ? 'الوارد' : 'الصادر'} ({rows[s].length})
+              </button>
+            ))}
+          </div>
+          {canAssign && (
+            <Button size="sm" icon={<Send size={14} />} onClick={() => setAssignOpen(true)}>
+              إسناد قرار
+            </Button>
+          )}
+        </div>
       </div>
 
-      {visible.length === 0 ? (
+      {assignments.isError || shares.isError ? (
+        <p className="text-sm text-danger">تعذّر تحميل القرارات المسندة</p>
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={<Forward size={26} />}
-          title={activeSide === 'incoming' ? 'ما وصلك أي قرار مسند' : 'ما أسندت لجانك أي قرار بعد'}
+          title={search ? 'لا توجد نتائج مطابقة' : activeSide === 'incoming' ? 'ما وصلك أي قرار مسند' : 'ما أسندت لجانك أي قرار بعد'}
           description={
-            activeSide === 'incoming'
-              ? 'القرارات المسندة لجهتك والمعمّمة لك تظهر هنا'
-              : canAssign
-                ? 'استخدمي "إسناد قرار" لإرسال قرار لجهة أو أكثر'
-                : undefined
+            search
+              ? 'جرّب كلمات بحث مختلفة'
+              : activeSide === 'incoming'
+                ? 'القرارات المسندة لجهتك والمعمّمة لك تظهر هنا'
+                : canAssign
+                  ? 'استخدمي "إسناد قرار" لإرسال قرار لجهة أو أكثر'
+                  : undefined
           }
         />
       ) : (
@@ -116,7 +141,7 @@ export default function AssignedDecisionsTab() {
       )}
 
       <AssignDecisionModal open={assignOpen} onClose={() => setAssignOpen(false)} />
-    </div>
+    </Card>
   )
 }
 

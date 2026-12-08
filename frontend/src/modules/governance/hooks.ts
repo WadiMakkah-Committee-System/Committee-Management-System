@@ -179,11 +179,21 @@ export function useMyDecisionShares() {
   return useQuery({ queryKey: govDecisionKeys.shares, queryFn: api.fetchMyShares })
 }
 
-export function useDecisionAssignment(assignmentId: string | undefined) {
+/**
+ * تحديث 2026-12-08 (طلب لجين — نفس بلاغ محادثة المهام بالضبط): refetchIntervalMs
+ * اختياري حتى تظهر الردود الجديدة بدون تحديث يدوي للصفحة، بنفس نمط
+ * useGovTask(taskId, { refetchIntervalMs }) تمامًا — Observer مستقل لكل نداء
+ * فلا يتأثر أي استدعاء آخر لهذا الـhook بدون الخيار.
+ */
+export function useDecisionAssignment(
+  assignmentId: string | undefined,
+  options?: { refetchIntervalMs?: number },
+) {
   return useQuery({
     queryKey: govDecisionKeys.detail(assignmentId ?? ''),
     queryFn: () => api.fetchDecisionAssignment(assignmentId as string),
     enabled: !!assignmentId,
+    refetchInterval: options?.refetchIntervalMs,
   })
 }
 
