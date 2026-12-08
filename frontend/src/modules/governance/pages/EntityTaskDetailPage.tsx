@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { PageSpinner } from '@/components/ui/Spinner'
+import { FilePreviewModal } from '@/components/ui/FilePreviewModal'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TASK_STATUS_META, TaskPriorityBadge, TaskStatusBadge } from '@/components/ui/StatusBadge'
@@ -52,12 +53,17 @@ export function EntityTaskDetailPage() {
   const { taskId = '' } = useParams()
   const navigate = useNavigate()
   const { showToast } = useToast()
-  const { data: task, isLoading, isError, error, refetch } = useGovTask(taskId)
+  // بلاغ لجين 2026-12: ردود المحادثة لا تظهر للطرف الآخر إلا بتحديث
+  // الصفحة يدويًا — Polling كل 5 ثوانٍ بنفس نمط MeetingRoom.tsx
+  // (refetchIntervalMs) بالضبط، فقط أثناء بقاء هذه الصفحة مفتوحة.
+  const { data: task, isLoading, isError, error, refetch } = useGovTask(taskId, { refetchIntervalMs: 5_000 })
   const updateStatus = useUpdateGovTaskStatus(taskId)
   const addReply = useAddGovTaskReply(taskId)
   const upload = useUploadGovTaskAttachment(taskId)
   const [reply, setReply] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
+  // معاينة مرفق بدل إجباره على التحميل أولًا (طلب لجين 2026-12).
+  const [previewAttachment, setPreviewAttachment] = useState<{ attachment_id: string; file_name: string; mime_type: string } | null>(null)
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
@@ -203,10 +209,15 @@ export function EntityTaskDetailPage() {
             <ul className="flex flex-col gap-2">
               {task.attachments.map((a) => (
                 <li key={a.attachment_id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="min-w-0">
-                    <span className="block truncate">{a.file_name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAttachment(a)}
+                    className="min-w-0 text-right hover:underline"
+                    title="معاينة"
+                  >
+                    <span className="block truncate text-text-primary">{a.file_name}</span>
                     <span className="text-[11px] text-text-muted">{a.uploaded_by_name} · {formatDate(a.created_at)}</span>
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => download(a.attachment_id, a.file_name)}
@@ -280,6 +291,17 @@ export function EntityTaskDetailPage() {
           </ol>
         </Card>
       </div>
+
+      {previewAttachment && (
+        <FilePreviewModal
+          open
+          onClose={() => setPreviewAttachment(null)}
+          fileName={previewAttachment.file_name}
+          mimeType={previewAttachment.mime_type}
+          fetchBlob={() => fetchGovTaskAttachmentBlob(taskId as string, previewAttachment.attachment_id)}
+          onDownload={() => download(previewAttachment.attachment_id, previewAttachment.file_name)}
+        />
+      )}
     </div>
   )
 }

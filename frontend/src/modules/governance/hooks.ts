@@ -87,11 +87,19 @@ export function useGovAssignOptions() {
   return useQuery({ queryKey: govTaskKeys.options, queryFn: api.fetchAssignOptions, staleTime: 60_000 })
 }
 
-export function useGovTask(taskId: string | undefined) {
+/**
+ * بلاغ لجين 2026-12: ردود مهمة الجهة ("المحادثة") كانت لا تظهر للطرف
+ * الآخر إلا بتحديث الصفحة يدويًا. نفس نمط useMeetingDetail/refetchIntervalMs
+ * بوحدة الاجتماعات بالضبط (MeetingRoom.tsx) — Polling اختياري يفعّله فقط
+ * من يطلبه صراحة (EntityTaskDetailPage.tsx أثناء بقاء الصفحة مفتوحة)،
+ * بلا أي تأثير على استدعاءات أخرى لنفس الـHook.
+ */
+export function useGovTask(taskId: string | undefined, options?: { refetchIntervalMs?: number }) {
   return useQuery({
     queryKey: govTaskKeys.detail(taskId ?? ''),
     queryFn: () => api.fetchGovTask(taskId as string),
     enabled: !!taskId,
+    refetchInterval: options?.refetchIntervalMs,
   })
 }
 
