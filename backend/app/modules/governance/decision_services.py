@@ -73,7 +73,7 @@ from app.modules.governance.decision_schemas import (
     GovShareResult,
 )
 from app.modules.governance.files import check_upload
-from app.modules.governance.models import GovEntity, GovEntityType
+from app.modules.governance.models import GovEntity, GovEntityTask, GovEntityType, GovRoutingRule
 from app.modules.governance.notify import notify_decision_assignment_event, notify_decision_share
 from app.modules.governance.schemas import GovEntityBrief
 from app.modules.governance.services import GovConflictError, allowed_targets
@@ -1003,27 +1003,44 @@ async def profile_flags(db: AsyncSession, user: User) -> dict[str, bool]:
     - decision_dates_optional: فورم القرار يخلي التاريخ اختياري (مع الوحدة).
     - decisions_secretary_can_issue: زر "قرار جديد" يظهر لأمين السر أيضًا (الصلاحية نفسها
       تُفحص في الخادم — g0004 يمنحها لدور الأمين).
-    - decisions_inbox: عنده قرار مسند لجهته أو معمّم له — يظهر له رابط "القرارات"
-      حتى بدون صلاحية عرض القرارات (DEC-ASG-FR-051). استعلام واحد.
+    - decisions_inbox / tasks_inbox: يظهر له رابط "القرارات" / "المهام" حتى بدون صلاحية
+      عرضها، إذا كان جهة مستلمة (هو نفسه، أو إدارته، أو لجنته) ولها مسار نشط يسمح بالقرارات /
+      المهام — حتى قبل ما يوصله شيء (طلب صاحبة المشروع 2026-12-08، مثل الرئيس التنفيذي) —
+      أو وصله فعلًا قرار مسند أو معمّم / مهمة جهة. الخادم يفحص كل عنصر لحاله.
     الأسماء عامة (بلا اسم الوحدة) لأن واجهة النواة تقرأها.
     """
     deps = user.member_department_ids()
-    entity_match = [GovEntity.user_id == user.user_id]
-    entity_match.append(
+    entity_match = [
+        GovEntity.user_id == user.user_id,
         GovEntity.committee_id.in_(
             select(committee_members.c.committee_id).where(committee_members.c.user_id == user.user_id)
-        )
-    )
+        ),
+    ]
     if deps:
         entity_match.append(GovEntity.department_id.in_(deps))
-    incoming = exists(
-        select(GovDecisionAssignment.assignment_id)
-        .join(GovEntity, GovEntity.entity_id == GovDecisionAssignment.to_entity_id)
-        .where(or_(*entity_match))
-    )
+    mine = or_(*entity_match)
+
+    def route_to_me(kind_allowed):
+        return exists(
+            select(GovRoutingRule.rule_id)
+            .join(GovEntity, GovEntity.entity_id == GovRoutingRule.to_entity_id)
+            .where(GovRoutingRule.is_active.is_(True), kind_allowed.is_(True), GovEntity.is_active.is_(True), mine)
+        )
+
+    def incoming(model):
+        return exists(select(model.to_entity_id).join(GovEntity, GovEntity.entity_id == model.to_entity_id).where(mine))
+
     shared = exists(select(GovDecisionShare.share_id).where(GovDecisionShare.user_id == user.user_id))
-    has_inbox = bool((await db.execute(select(or_(incoming, shared)))).scalar())
-    return {"decision_dates_optional": True, "decisions_secretary_can_issue": True, "decisions_inbox": has_inbox}
+    row = (await db.execute(select(
+        or_(route_to_me(GovRoutingRule.allow_decision), incoming(GovDecisionAssignment), shared),
+        or_(route_to_me(GovRoutingRule.allow_task), incoming(GovEntityTask)),
+    ))).one()
+    return {
+        "decision_dates_optional": True,
+        "decisions_secretary_can_issue": True,
+        "decisions_inbox": bool(row[0]),
+        "tasks_inbox": bool(row[1]),
+    }
 
 
 def decision_dates_optional() -> bool:
