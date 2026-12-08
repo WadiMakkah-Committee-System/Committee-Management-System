@@ -181,12 +181,13 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
       base = [...base, 'meetings.view']
     }
     // نفس المبدأ لوحدة "القرارات" — راجعي نفس الملاحظة أعلاه.
-    // ومن وصله قرار مسند أو معمّم (feature_flags.decisions_inbox — وحدة الحوكمة، 2026-12-06).
+    // ومن هو جهة مستلمة للقرارات أو وصله قرار (feature_flags.decisions_inbox — وحدة الحوكمة).
     if ((user?.has_any_committee_membership || user?.feature_flags?.decisions_inbox) && !base.includes('decisions.view')) {
       base = [...base, 'decisions.view']
     }
     // نفس المبدأ لوحدة "المهام" — راجعي نفس الملاحظة أعلاه.
-    if (user?.has_any_committee_membership && !base.includes('tasks.view')) {
+    // ومن هو جهة مستلمة للمهام (feature_flags.tasks_inbox — وحدة الحوكمة، 2026-12-08).
+    if ((user?.has_any_committee_membership || user?.feature_flags?.tasks_inbox) && !base.includes('tasks.view')) {
       base = [...base, 'tasks.view']
     }
     // نفس المبدأ لوحدة "المحاضر" (طلب لاما 2026-09-08) — راجعي نفس الملاحظة أعلاه.

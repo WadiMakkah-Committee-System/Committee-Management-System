@@ -52,15 +52,19 @@ export function ProtectedRoute({ anyPermission, superAdminOnly }: ProtectedRoute
     const hasMeetingsMembershipBypass =
       !!anyPermission?.includes('meetings.view') && user.has_any_committee_membership
     // نفس المبدأ لمسار /decisions.
-    // ومع وحدة الحوكمة (feature_flags.decisions_inbox — 2026-12-06): من وصله قرار مسند أو
-    // معمّم يدخل صفحة القرارات (تفتح له "القرارات المسندة" فقط، والخادم يفحص كل عنصر).
+    // ومع وحدة الحوكمة (feature_flags.decisions_inbox): الجهة المستلمة للقرارات (أو من وصله قرار
+    // مسند أو معمّم) تدخل صفحة القرارات — تفتح لها "القرارات المسندة" فقط، والخادم يفحص كل عنصر.
     const hasDecisionsMembershipBypass =
       !!anyPermission?.includes('decisions.view') &&
       (user.has_any_committee_membership || !!user.feature_flags?.decisions_inbox)
     // نفس المبدأ لمسار /tasks — عضو اللجنة (رئيس أو عادي) يملك وصولًا
     // فعليًا لمهامه على الأقل، حتى بدون tasks.view على مستوى System Role.
+    // ومع وحدة الحوكمة (feature_flags.tasks_inbox — 2026-12-08): الجهة المستلمة للمهام (مثل
+    // الرئيس التنفيذي) تدخل صفحة المهام — قائمة النواة ترجع فاضية لمن ما يملك عرضها، وقسم
+    // "مهام الجهات" يعرض ما يخصه فقط (الخادم يفحص كل عنصر).
     const hasTasksMembershipBypass =
-      !!anyPermission?.includes('tasks.view') && user.has_any_committee_membership
+      !!anyPermission?.includes('tasks.view') &&
+      (user.has_any_committee_membership || !!user.feature_flags?.tasks_inbox)
     // نفس المبدأ لمسار /minutes (طلب لاما 2026-09-08: قسم "المحاضر"
     // المستقل بالقائمة الجانبية) — راجعي نفس الملاحظة أعلاه وSidebar.tsx.
     const hasMinutesMembershipBypass =
