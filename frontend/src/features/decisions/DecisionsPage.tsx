@@ -2,6 +2,7 @@ import { Suspense, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { moduleTabsFor, useEnabledModules } from '@/modules/registry'
 import { Spinner } from '@/components/ui/Spinner'
+import { Slot } from '@/components/Slot'
 import { motion } from 'framer-motion'
 import { CheckCircle2, Clock3, Eye, Gavel, Plus, Trash2, Vote } from 'lucide-react'
 import { useCommittees } from '@/hooks/useCommittees'
@@ -38,7 +39,8 @@ export function DecisionsPage() {
   // تحميل مسبق للتفاصيل عند مرور الماوس/التركيز على العنصر (تحسين أداء 2026-10-24).
   const prefetchDecision = usePrefetchDecision()
   const user = useAuthStore((s) => s.user)
-  const { data: decisions, isLoading, isError, refetch } = useDecisions()
+  // بلاغ لجين 2026-12-13: قرار جديد ما يظهر إلا بريفرش يدوي.
+  const { data: decisions, isLoading, isError, refetch } = useDecisions({ refetchIntervalMs: 5_000 })
   const { data: committees } = useCommittees()
   const createMutation = useCreateDecision()
   const openVotingMutation = useOpenVoting()
@@ -263,6 +265,13 @@ export function DecisionsPage() {
       </div>
 
       <SearchInput value={search} onChange={setSearch} placeholder="ابحث باسم القرار..." />
+
+      {/* فتحة للوحدات: القرارات المسندة (decisions.list.top) — مضمّنة هنا بنفس بنية
+          tasks.list.top في صفحة المهام، بدل تبويب منفصل (طلب لجين 2026-12-08).
+          hasCoreAccess بالـcontext: من لا يملك قائمة نواة إطلاقًا (الرئيس التنفيذي
+          مثلًا) هذا القسم مدخله الوحيد لصفحة القرارات — فلا يختفي حتى لو فارغ،
+          بعكس عضو اللجنة العادي اللي يبقى له القائمة الأساسية أسفله. */}
+      <Slot name="decisions.list.top" context={{ search, hasCoreAccess }} />
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

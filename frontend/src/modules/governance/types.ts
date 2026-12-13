@@ -95,9 +95,13 @@ export interface GovTask {
 
 export interface GovTaskReply {
   reply_id: string
-  body: string
+  body: string | null
   author: GovPerson | null
   author_side: 'incoming' | 'outgoing'
+  is_edited: boolean
+  is_deleted: boolean
+  can_edit: boolean
+  editable_until: string | null
   created_at: string
 }
 
@@ -112,7 +116,7 @@ export interface GovTaskAttachment {
 }
 
 export interface GovTaskEvent {
-  event_type: 'created' | 'status_changed' | 'replied' | 'attachment_added'
+  event_type: 'created' | 'status_changed' | 'replied' | 'reply_edited' | 'reply_deleted' | 'attachment_added'
   actor_name: string | null
   details: Record<string, string>
   created_at: string
@@ -306,3 +310,5 @@ export interface GovDecisionPanel {
 
 /** حدود ثابتة (نفس الخادم — decision_schemas.py). */
 export const GOV_DECISION_LIMITS = { files: 5, note: 2000, reply: 5000, editMinutes: 10 } as const
+
+export const GOV_TASK_LIMITS = { reply: 5000, editMinutes: 10 } as const

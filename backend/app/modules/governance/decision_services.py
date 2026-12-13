@@ -78,7 +78,7 @@ from app.modules.governance.notify import notify_decision_assignment_event, noti
 from app.modules.governance.schemas import GovEntityBrief
 from app.modules.governance.services import GovConflictError, allowed_targets
 from app.modules.governance.task_services import _names, _person, _responsible_id, _secretaries
-from app.services import audit_service, decision_service, notification_service
+from app.services import audit_service, decision_service, document_service, notification_service
 from app.services.committee_access import CommitteeAccess
 
 STATUS_LABELS_AR = {"todo": "جديد", "in_progress": "قيد التنفيذ", "on_hold": "معلّق", "completed": "مكتمل"}
@@ -86,6 +86,10 @@ STATUS_LABELS_AR = {"todo": "جديد", "in_progress": "قيد التنفيذ", 
 STORAGE_PREFIX = "governance/decisions"
 #: نوع ربط مرفقات القرار في النواة (document_links.linked_entity_type).
 _DECISION_LINK_TYPE = "decision"
+#: نوع ربط مرآة مرفقات الإسناد بوحدة الوثائق العامة — نفس نمط
+#: task_services._DOC_LINK_TYPE بالضبط (طلب لجين 2026-12-13: مرفق أرفقه
+#: بإسناد قرار ما يظهر بمرفقات اللجان بصفحة الوثائق، خلاف مهام الجهات).
+_DOC_LINK_TYPE = "gov_decision_assignment_attachment"
 
 
 class GovDecisionNotFound(Exception):
@@ -135,6 +139,43 @@ async def _delete_stored(stored: list[tuple[str, str, int, str]]) -> None:
             await storage_client.delete_object(path)
         except Exception:  # noqa: BLE001 — أفضل جهد
             pass
+
+
+async def _mirror_attachments_to_documents(
+    db: AsyncSession, *, actor: User, assignment: GovDecisionAssignment, files: list[UploadedFile]
+) -> None:
+    """مرآة إضافية بوحدة الوثائق العامة — نفس نمط task_services.add_attachment
+    بالضبط (طلب لجين 2026-12-13). إضافي بحت بمعاملة مستقلة بعد نجاح الحفظ
+    الأساسي؛ فشلها لا يفشّل رفع المرفق نفسه — GovDecisionAssignmentAttachment
+    يبقى السجل الرسمي الوحيد الذي يعتمد عليه التنزيل والصلاحيات."""
+    committee_ids = {cid for cid in (assignment.from_entity.committee_id, assignment.to_entity.committee_id) if cid}
+    if not committee_ids:
+        return
+    for name, mime, content in files:
+        try:
+            document = await document_service.create_document(
+                db,
+                actor=actor,
+                title=name,
+                description=None,
+                category_id=None,
+                is_public=False,
+                department_ids=[],
+                committee_ids=list(committee_ids),
+                user_ids=[],
+                file_name=name,
+                mime_type=mime,
+                content=content,
+            )
+            db.add(DocumentLink(
+                document_id=document.document_id,
+                linked_entity_type=_DOC_LINK_TYPE,
+                linked_entity_id=assignment.assignment_id,
+                linked_by=actor.user_id,
+            ))
+            await db.commit()
+        except Exception:
+            await db.rollback()
 
 
 def _db_message(exc: Exception, default: str) -> str:
@@ -513,6 +554,10 @@ async def create_assignments(
             .execution_options(populate_existing=True)
         )).unique().scalars().all()
     )
+    if files:
+        for assignment in loaded:
+            await _mirror_attachments_to_documents(db, actor=actor, assignment=assignment, files=files)
+
     briefs = await _decision_briefs(db, set(decision_ids))
     for assignment in loaded:
         recipients = await access.entity_viewers(db, assignment.to_entity)
@@ -757,6 +802,8 @@ async def add_reply(
         await db.rollback()
         await _delete_stored(stored)
         raise
+    if files:
+        await _mirror_attachments_to_documents(db, actor=actor, assignment=assignment, files=files)
 
     sender_side = await decision_access.sender_side_users(db, assignment)
     from_sender = actor.user_id in sender_side
@@ -768,6 +815,54 @@ async def add_reply(
             assignment_id=assignment.assignment_id,
             event_type="gov_decision_replied",
             title=f"رد جديد على قرار مسند: {briefs[assignment.decision_id].title}",
+            body=f"من {(assignment.from_entity if from_sender else assignment.to_entity).name_ar}",
+            actor_user_id=actor.user_id,
+        )
+    )
+    return await get_detail(db, actor=actor, assignment_id=assignment_id)
+
+
+async def add_attachment(
+    db: AsyncSession, *, actor: User, assignment_id: uuid.UUID, file_name: str, mime_type: str, content: bytes
+) -> GovDecisionAssignmentDetailOut:
+    """
+    رفع مرفق مباشر للإسناد بلا رد (طلب لجين 2026-12-08 — بلاغ خطأ: المحادثة
+    كانت توفّر مرفقات داخل رد فقط، بلا طريقة لإرفاق ملف وحده دون كتابة رد —
+    فجوة لم تكن موجودة أصلًا بمهام الجهات بعد إصلاحها هناك). نفس can_reply
+    بالضبط: الطرفان (المُسنِد والمسؤول بالجهة المستلمة)، لا الجهة المستلمة
+    فقط. يُخزَّن reply_id=NULL فيظهر ضمن بطاقة "المرفقات" لا المحادثة،
+    تمامًا كمرفق وقت إنشاء الإسناد (create_assignments).
+    """
+    assignment, scope = await _load_visible(db, actor, assignment_id)
+    if not decision_access.can_reply(scope, assignment):
+        raise GovDecisionForbidden("رفع المرفقات متاح لطرفي الإسناد (المُسنِد والمسؤول بالجهة المستلمة) فقط")
+    file = (file_name, mime_type, content)
+    _check_files([file])
+    stored = await _store_files(f"{STORAGE_PREFIX}/{assignment.assignment_id}/attachments", [file])
+    (name, mime, size, path), = stored
+    try:
+        db.add(GovDecisionAssignmentAttachment(
+            assignment_id=assignment.assignment_id, reply_id=None, file_name=name,
+            mime_type=mime, size_bytes=size, storage_path=path, uploaded_by=actor.user_id,
+        ))
+        db.add(_event(assignment.assignment_id, "attachment_added", actor.user_id, file_name=name))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        await _delete_stored(stored)
+        raise
+    await _mirror_attachments_to_documents(db, actor=actor, assignment=assignment, files=[file])
+
+    sender_side = await decision_access.sender_side_users(db, assignment)
+    from_sender = actor.user_id in sender_side
+    recipients = await decision_access.responders(db, assignment.to_entity) if from_sender else sender_side
+    briefs = await _decision_briefs(db, {assignment.decision_id})
+    run_detached(
+        notify_decision_assignment_event(
+            recipients,
+            assignment_id=assignment.assignment_id,
+            event_type="gov_decision_attachment",
+            title=f"مرفق جديد على قرار مسند: {briefs[assignment.decision_id].title}",
             body=f"من {(assignment.from_entity if from_sender else assignment.to_entity).name_ar}",
             actor_user_id=actor.user_id,
         )
