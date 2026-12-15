@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Download, File as FileIcon, FileSpreadsheet, FileText, Image as ImageIcon, Loader2, X } from 'lucide-react'
+import { Download, Eye, File as FileIcon, FileSpreadsheet, FileText, Image as ImageIcon, Loader2, X } from 'lucide-react'
 import * as ticketsApi from '@/api/tickets'
 import { useToast } from '@/components/ui/Toast'
+import { useFilePreview } from '@/hooks/useFilePreview'
 import { cn, extractErrorMessage, formatFileSize } from '@/lib/utils'
 import { ACCEPTED_FILES_HINT, fileExtension } from './ticketContent'
 import type { TicketAttachment } from '@/types/tickets'
@@ -52,6 +53,8 @@ export function SelectedFilesList({ files, onRemove }: { files: File[]; onRemove
 /**
  * الهدف: مرفق داخل رسالة محفوظة — ينزل عبر المسار المحمي (فحص صلاحية بالباك-إند)
  * وليس رابطًا عامًا (القسم 9 بالمواصفات).
+ * الضغط عليه: PDF والصور تنفتح بالعارض داخل المنصة مع زر تنزيل (2026-12-13)،
+ * وبقية الأنواع تنزل مباشرة مثل قبل.
  * المدخلات: ticketId، attachment، tone (لون الفقاعة: رسالتي/غيري/ملاحظة داخلية).
  */
 export function TicketAttachmentLink({
@@ -66,6 +69,8 @@ export function TicketAttachmentLink({
 }) {
   const { showToast } = useToast()
   const [downloading, setDownloading] = useState(false)
+  const filePreview = useFilePreview()
+  const previewable = filePreview.canPreview(attachment.file_name, attachment.mime_type)
 
   async function download() {
     setDownloading(true)
@@ -84,32 +89,48 @@ export function TicketAttachmentLink({
     }
   }
 
+  function preview() {
+    filePreview.openPreview({
+      fileName: attachment.file_name,
+      mimeType: attachment.mime_type,
+      fileKey: attachment.attachment_id,
+      fetchBlob: () =>
+        ticketsApi.fetchTicketAttachmentBlob(ticketId, attachment.attachment_id).then((r) => r.blob),
+      onDownload: () => void download(),
+    })
+  }
+
   return (
-    <button
-      type="button"
-      onClick={download}
-      disabled={downloading}
-      title={`تنزيل ${attachment.file_name}`}
-      className={cn(
-        'flex max-w-full items-center gap-2 rounded-sm border px-2.5 py-1.5 text-start text-xs transition-colors disabled:opacity-70',
-        onDark
-          ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
-          : 'border-border-default bg-bg-surface text-text-primary hover:border-brand-primary/40 hover:bg-brand-primary/[0.04]',
-      )}
-    >
-      <span className={onDark ? 'text-white' : 'text-brand-primary'}>
-        <FileTypeIcon name={attachment.file_name} size={14} />
-      </span>
-      <span className="max-w-52 truncate font-medium">{attachment.file_name}</span>
-      <span className={cn('shrink-0', onDark ? 'text-white/70' : 'text-text-muted')}>
-        {formatFileSize(attachment.file_size_bytes)}
-      </span>
-      {downloading ? (
-        <Loader2 size={13} className="shrink-0 animate-spin" />
-      ) : (
-        <Download size={13} className="shrink-0 opacity-70" />
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={previewable ? preview : download}
+        disabled={downloading}
+        title={`${previewable ? 'عرض' : 'تنزيل'} ${attachment.file_name}`}
+        className={cn(
+          'flex max-w-full items-center gap-2 rounded-sm border px-2.5 py-1.5 text-start text-xs transition-colors disabled:opacity-70',
+          onDark
+            ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+            : 'border-border-default bg-bg-surface text-text-primary hover:border-brand-primary/40 hover:bg-brand-primary/[0.04]',
+        )}
+      >
+        <span className={onDark ? 'text-white' : 'text-brand-primary'}>
+          <FileTypeIcon name={attachment.file_name} size={14} />
+        </span>
+        <span className="max-w-52 truncate font-medium">{attachment.file_name}</span>
+        <span className={cn('shrink-0', onDark ? 'text-white/70' : 'text-text-muted')}>
+          {formatFileSize(attachment.file_size_bytes)}
+        </span>
+        {downloading ? (
+          <Loader2 size={13} className="shrink-0 animate-spin" />
+        ) : previewable ? (
+          <Eye size={13} className="shrink-0 opacity-70" />
+        ) : (
+          <Download size={13} className="shrink-0 opacity-70" />
+        )}
+      </button>
+      {filePreview.modal}
+    </>
   )
 }
 

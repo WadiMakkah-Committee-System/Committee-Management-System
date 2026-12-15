@@ -11,13 +11,15 @@ interface ModalProps {
   description?: string
   children: ReactNode
   footer?: ReactNode
-  size?: 'sm' | 'md' | 'lg'
+  /** xl: لعرض محتوى عريض مثل صفحات الوثائق (عارض الملفات). */
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }
 
 const SIZE_CLASSES = {
   sm: 'max-w-md',
   md: 'max-w-lg',
   lg: 'max-w-2xl',
+  xl: 'max-w-5xl',
 }
 
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: ModalProps) {
