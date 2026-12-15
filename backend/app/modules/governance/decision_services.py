@@ -346,11 +346,13 @@ async def assign_options(db: AsyncSession, actor: User) -> list[GovAssignOption]
     المخرجات: قائمة فارغة لمن ما يملك gov.decisions.assign في أي لجنة.
     """
     scope = await decision_access.load_decision_scope(db, actor)
-    if not scope.assign_committees:
+    # لجان الحوكمة بس: اللجنة اللي مو جهة مفعّلة ما تطلع في نافذة الإسناد أصلًا (2026-12-15).
+    assignable = await decision_access.governance_committee_ids(db, scope.assign_committees)
+    if not assignable:
         return []
     committees = list(
         (await db.execute(
-            select(Committee).where(Committee.committee_id.in_(scope.assign_committees), Committee.deleted_at.is_(None))
+            select(Committee).where(Committee.committee_id.in_(assignable), Committee.deleted_at.is_(None))
         )).scalars().all()
     )
     core_access = CommitteeAccess(db, actor)
@@ -1102,6 +1104,8 @@ async def profile_flags(db: AsyncSession, user: User) -> dict[str, bool]:
       عرضها، إذا كان جهة مستلمة (هو نفسه، أو إدارته، أو لجنته) ولها مسار نشط يسمح بالقرارات /
       المهام — حتى قبل ما يوصله شيء (طلب صاحبة المشروع 2026-12-08، مثل الرئيس التنفيذي) —
       أو وصله فعلًا قرار مسند أو معمّم / مهمة جهة. الخادم يفحص كل عنصر لحاله.
+    - governance_member: هو أو لجنته أو إدارته جهة مفعّلة ⇐ يشوف ميزات الوحدة في صفحة القرارات
+      (تبويب "قرارات الاجتماعات"). غيره يشوف القرارات العادية بس (2026-12-15).
     الأسماء عامة (بلا اسم الوحدة) لأن واجهة النواة تقرأها.
     """
     deps = user.member_department_ids()
@@ -1130,11 +1134,16 @@ async def profile_flags(db: AsyncSession, user: User) -> dict[str, bool]:
         or_(route_to_me(GovRoutingRule.allow_decision), incoming(GovDecisionAssignment), shared),
         or_(route_to_me(GovRoutingRule.allow_task), incoming(GovEntityTask)),
     ))).one()
+    in_governance = (await db.execute(select(exists(
+        select(GovEntity.entity_id).where(GovEntity.is_active.is_(True), mine)
+    )))).scalar()
     return {
         "decision_dates_optional": True,
         "decisions_secretary_can_issue": True,
         "decisions_inbox": bool(row[0]),
         "tasks_inbox": bool(row[1]),
+        # داخل هيكل الحوكمة (هو، أو لجنته، أو إدارته جهة مفعّلة) ⇐ تبويب "قرارات الاجتماعات".
+        "governance_member": bool(in_governance),
     }
 
 

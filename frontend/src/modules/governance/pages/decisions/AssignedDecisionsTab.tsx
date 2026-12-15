@@ -16,6 +16,13 @@
  *   فتبقى صفحة القرارات كما هي تمامًا لبقية المستخدمين (بدل تبويب فارغ).
  * - صندوق بحث صفحة القرارات يفلتر هذا القسم أيضًا (نفس إصلاح بلاغ مهام
  *   الجهات — contains غير حساس لحالة الأحرف على عنوان القرار).
+ *
+ * تعديل 2026-12-15 (طلب صاحبة المشروع): القسم يظهر بس لمن له علاقة بالإسناد:
+ * - يقدر يسند فعلًا (لجنته معرّفة كجهة ولها مسار نشط يسمح بالقرارات)،
+ * - أو جهة مستلمة (feature_flags.decisions_inbox)،
+ * - أو عنده قرارات مسندة أو معمّمة.
+ *   (كان يظهر لأي رئيس أو أمين لجنة حتى لو لجنته مو جهة.)
+ * و"الصادر" يظهر بس لمن يقدر يسند أو عنده صادر سابق؛ غيرهم يشوف "الوارد" بلا تبديل.
  */
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -25,6 +32,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TaskStatusBadge } from '@/components/ui/StatusBadge'
 import { cn, formatDate } from '@/lib/utils'
+import { useAuthStore } from '@/store/authStore'
 import { useDecisionAssignOptions, useDecisionAssignments, useMyDecisionShares } from '../../hooks'
 import type { GovDecisionAssignment, GovShare } from '../../types'
 import { AssignDecisionModal } from '../../components/decisions/AssignDecisionModal'
@@ -40,6 +48,7 @@ interface Props {
 
 export default function AssignedDecisionsTab({ context }: Props) {
   const navigate = useNavigate()
+  const isRecipient = useAuthStore((s) => !!s.user?.feature_flags?.decisions_inbox)
   // بلاغ لجين 2026-12-13: نفس polling مهام الجهات بالضبط.
   const assignments = useDecisionAssignments({ refetchIntervalMs: 5_000 })
   const shares = useMyDecisionShares()
@@ -63,12 +72,16 @@ export default function AssignedDecisionsTab({ context }: Props) {
 
   const optionsData = options.data ?? []
   const canAssign = optionsData.some((o) => o.targets.length > 0)
-  const activeSide: Side = side ?? (rows.incoming.length === 0 && rows.outgoing.length > 0 ? 'outgoing' : 'incoming')
+  const hasOutgoing = (assignments.data ?? []).some((a) => a.my_side === 'outgoing')
+  const showOutgoing = canAssign || hasOutgoing
+  const sides: Side[] = showOutgoing ? ['incoming', 'outgoing'] : ['incoming']
+  const preferred: Side = rows.incoming.length === 0 && rows.outgoing.length > 0 ? 'outgoing' : 'incoming'
+  const activeSide: Side = side && sides.includes(side) ? side : sides.includes(preferred) ? preferred : 'incoming'
   const visible = rows[activeSide]
 
   if (assignments.isLoading || shares.isLoading || options.isLoading) return null
   const totalAssignments = (assignments.data ?? []).length + (shares.data ?? []).length
-  if (totalAssignments === 0 && optionsData.length === 0) return null
+  if (totalAssignments === 0 && !canAssign && !isRecipient) return null
 
   return (
     <Card className="flex flex-col gap-4 border-info/30 p-4">
@@ -83,8 +96,9 @@ export default function AssignedDecisionsTab({ context }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {sides.length > 1 && (
           <div role="tablist" aria-label="اتجاه القرارات المسندة" className="inline-flex items-center gap-0.5 rounded-sm border border-border-default bg-bg-surface p-0.5">
-            {(['incoming', 'outgoing'] as const).map((s) => (
+            {sides.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -101,6 +115,7 @@ export default function AssignedDecisionsTab({ context }: Props) {
               </button>
             ))}
           </div>
+          )}
           {canAssign && (
             <Button size="sm" icon={<Send size={14} />} onClick={() => setAssignOpen(true)}>
               إسناد قرار

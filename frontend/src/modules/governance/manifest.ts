@@ -48,7 +48,14 @@ export const governanceModule: ModuleManifest = {
   },
   pageTabs: {
     'decisions.page': [
-      { key: 'meetings', label: 'قرارات الاجتماعات', icon: CalendarClock, element: MeetingDecisionsTab },
+      // لأعضاء هيكل الحوكمة بس — غيرهم يشوف صفحة القرارات العادية (2026-12-15).
+      {
+        key: 'meetings',
+        label: 'قرارات الاجتماعات',
+        icon: CalendarClock,
+        element: MeetingDecisionsTab,
+        requiresFlag: 'governance_member',
+      },
     ],
   },
   routes: [

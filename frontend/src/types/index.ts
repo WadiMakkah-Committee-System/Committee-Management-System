@@ -213,6 +213,7 @@ export interface UserDetail extends User {
    * - decisions_secretary_can_issue: أمين السر يصدر القرار ويعتمده مثل الرئيس.
    * - decisions_inbox: جهة مستلمة للقرارات (أو وصله قرار مسند أو معمّم) — رابط "القرارات" يظهر له حتى بدون صلاحية عرضها.
    * - tasks_inbox: جهة مستلمة لمهام الجهات — رابط "المهام" يظهر له حتى بدون صلاحية عرضها.
+   * - governance_member: هو أو لجنته أو إدارته جهة مفعّلة — يشوف تبويب "قرارات الاجتماعات".
    */
   feature_flags?: Record<string, boolean>
 }
