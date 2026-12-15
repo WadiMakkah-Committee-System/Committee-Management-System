@@ -55,17 +55,29 @@ async def _require_object_scoped_access(
     own_only_message: str,
     *,
     for_viewing: bool = False,
+    chair_bypass: bool = True,
 ) -> None:
     """
     فحص صلاحية بمرحلتين: (1) هل يملك الكود أصلًا (نظام أو لجنة)، (2) إن كان
-    امتلاكه عبر عضوية اللجنة (لا نطاق نظام) وهو ليس رئيس اللجنة — يُقيَّد
-    بمهامه المسندة له هو تحديدًا فقط. رئيس اللجنة أو صاحب نطاق نظام
-    (all/department) غير مقيَّدين بهذا الشرط الإضافي.
+    امتلاكه عبر عضوية اللجنة (لا نطاق نظام) — يُقيَّد بمهامه المسندة له هو
+    تحديدًا فقط، إلا لو كان رئيس اللجنة وchair_bypass=True (الافتراضي).
+    صاحب نطاق نظام (all/department) غير مقيَّد بهذا الشرط الإضافي إطلاقًا
+    بأي الحالتين (أعلى من استثناء الرئيس).
 
     for_viewing: لفحوص العرض فقط (تفاصيل المهمة ومسارها ومرفقاتها). يسمح أيضًا لـ:
     - أمين سر اللجنة (2026-12-13): يعرض كل مهام لجنته عشان يشارك في محادثاتها مثل الرئيس.
     - المكلّف السابق (2026-12-14): يعرض المهمة للاطلاع على محادثته القديمة (للقراءة فقط).
     بقرار صاحب المشروع. الإدارة (تعديل/حالة/إسناد/مرفقات) تبقى كما هي.
+
+    chair_bypass=False (طلب لجين 2026-12-15 — بلاغ: رئيسة اللجنة كانت تقدر
+    تحدّث حالة أي مهمة بلجنتها، والمفروض بس المسؤول الفعلي عن المهمة
+    تحديدًا، سواء عيّنت الرئيسة نفسها مسؤولة، أو أسندها أمين السر لها):
+    يُستخدَم حصريًا من status.update_status — تحديث الحالة مقصور على
+    المسؤول الفعلي بالمهمة بغض النظر عن كونه رئيس اللجنة من عدمه. العرض
+    (_VIEW_DETAILS) وإدارة المرفقات (_ATTACHMENTS_MANAGE) يبقيان بالسلوك
+    الافتراضي (رئيسة اللجنة تشوف/ترفق على كل مهام لجنتها) — غير متأثرين،
+    وكذلك استثناءا أمين السر والمكلّف السابق أعلاه (for_viewing) غير
+    متأثرين بـchair_bypass إطلاقًا (يُرجعان قبل فحص الرئيس بالأسفل).
     """
     actor = access.actor
     if system_scope_allows(actor, committee, code):
@@ -74,7 +86,7 @@ async def _require_object_scoped_access(
         raise TaskForbiddenError(message)
     if for_viewing and (_is_secretary(actor, committee) or actor.user_id in _former_assignee_ids(task)):
         return
-    if not _is_chair(actor, committee) and task.assignee_user_id != actor.user_id:
+    if not (chair_bypass and _is_chair(actor, committee)) and task.assignee_user_id != actor.user_id:
         raise TaskForbiddenError(own_only_message)
 
 

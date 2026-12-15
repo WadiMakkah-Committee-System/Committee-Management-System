@@ -23,7 +23,10 @@ from app.services.task_service.loading import load_task
 async def update_status(
     db: AsyncSession, *, actor: User, task_id: uuid.UUID, status: TaskStatus
 ) -> Task:
-    """FR-TASK-013/016: المسؤول الحالي يحدّث حالة مهامه فقط؛ رئيس اللجنة يحدّث أي مهمة بلجنته."""
+    """FR-TASK-013/016: المسؤول الفعلي عن المهمة فقط يحدّث حالتها — بما
+    فيهم رئيس اللجنة لو كان هو نفسه المسؤول (عيّنت نفسها، أو أسندها لها
+    أمين السر)، لكن بلا أي استثناء عام لمجرد كونها رئيسة (إصلاح بلاغ لجين
+    2026-12-15 — راجعي access._require_object_scoped_access chair_bypass)."""
     access = CommitteeAccess(db, actor)
     task = await load_task(db, task_id)
     committee = task.committee  # محمَّلة مع المهمة (loading.task_options)
@@ -34,6 +37,7 @@ async def update_status(
         _STATUS_UPDATE,
         "ليست لديك صلاحية تحديث حالة هذه المهمة",
         "يمكنك تحديث حالة المهام المسندة إليك فقط",
+        chair_bypass=False,
     )
 
     if task.status == TaskStatus.completed:
