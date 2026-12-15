@@ -691,6 +691,54 @@ async def notify_task_overdue(task: Task) -> None:
     )
 
 
+async def notify_task_reply(
+    recipient_ids: set[uuid.UUID], *, task_id: uuid.UUID, task_title: str, actor_name: str
+) -> None:
+    """
+    الهدف: رد جديد في محادثة المهمة (migration 0055 — 2026-12-13) ← باقي المشاركين
+    (رئيس اللجنة وأمين سرها والمكلّف بالمهمة، بدون كاتب الرد).
+
+    جرس + بريد تنبيه مختصر بدون نص الرد (نفس فلسفة التذاكر: المحادثة داخل المنصة).
+    البريد غير أساسي (essential=False): يلتزم بمفتاح EMAIL_NOTIFICATIONS_ENABLED.
+    لا يرفع استثناء (يُستدعى عبر run_detached بعد نجاح الحفظ).
+    """
+    ids = {uid for uid in recipient_ids if uid}
+    if not ids:
+        return
+    title = f"رد جديد على المهمة: {task_title}"
+    line = f"من {actor_name}" if actor_name else None
+    try:
+        await _notify_many(
+            ids,
+            event_type="task_reply",
+            title=title,
+            body=line,
+            related_entity_type="task",
+            related_entity_id=task_id,
+        )
+        async with AsyncSessionLocal() as session:
+            emails = list(
+                (
+                    await session.scalars(
+                        select(User.email).where(
+                            User.user_id.in_(ids), User.deleted_at.is_(None), User.status == "active"
+                        )
+                    )
+                ).all()
+            )
+        if not emails:
+            return
+        link = f"{settings.FRONTEND_URL.rstrip('/')}/tasks/{task_id}" if settings.FRONTEND_URL else None
+        link_html = f'<p><a href="{_escape_html(link)}">فتح المهمة</a></p>' if link else ""
+        html = _wrap_html(
+            f"<p>{_escape_html(title)}" + (f" — {_escape_html(line)}" if line else "") + f"</p>{link_html}"
+            '<p style="color:#6b7280;font-size:12px;">هذا تنبيه آلي — لا ترد على هذا البريد. المحادثة داخل المنصة.</p>'
+        )
+        await send_email(to=[e for e in emails if e], subject=title, html_body=html, essential=False)
+    except Exception:
+        logger.exception("فشل إشعار رد محادثة المهمة")
+
+
 async def notify_committee_expired(committee: Committee) -> None:
     """
     إشعار كل أعضاء اللجنة (ورئيسها) فور اكتشاف انتهاء فترتها فعليًا —

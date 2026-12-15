@@ -6,7 +6,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.documents import _content_disposition
@@ -15,6 +15,7 @@ from app.core.committee_period import CommitteePeriodError
 from app.core.dependencies import CurrentUser
 from app.db.session import get_db
 from app.schemas.committee import CommitteeMemberUserOut
+from app.schemas.task_reply import REPLY_MAX_FILES, TaskConversationOut, TaskReplyEdit
 from app.schemas.task import (
     CreatableCommitteesOut,
     TaskActivityEntry,
@@ -297,3 +298,114 @@ async def delete_task_attachment(
         )
     except _SERVICE_ERRORS as exc:
         raise _handle_errors(exc) from exc
+
+
+# ============================== محادثات المهمة (0055) ==============================
+# محادثة لكل مكلّف (2026-12-14). الأطراف: رئيس اللجنة وأمين سرها والمكلّف الحالي
+# (يكتبون في محادثة المكلّف الحالي)، والمكلّف السابق يقرأ محادثته فقط. غيرهم 403.
+# المهمة المكتملة أو محادثة مكلّف سابق: قراءة فقط (409 لأي إرسال أو تعديل).
+# كل المسارات ترجع المحادثة كاملة بعد العملية، والواجهة تعرضها مباشرة.
+
+
+@router.get("/{task_id}/replies", response_model=TaskConversationOut)
+async def get_task_conversation(
+    task_id: uuid.UUID,
+    current_user: CurrentUser,
+    assignee_id: uuid.UUID | None = Query(default=None, description="صاحب المحادثة (المكلّف). بدونه: المحادثة الافتراضية"),
+    db: AsyncSession = Depends(get_db),
+) -> TaskConversationOut:
+    """
+    GET /tasks/{task_id}/replies?assignee_id= — محادثة مكلّف في المهمة.
+    بدون assignee_id: محادثة المكلّف الحالي (للرئيس والأمين والمكلّف الحالي)، أو
+    محادثة المكلّف السابق نفسه (له).
+    - 200: الردود ومرفقاتها، والمحادثات المتاحة، وcan_reply.
+    - 403: مو من الأطراف أو محادثة شخص آخر. - 404: المهمة أو المحادثة غير موجودة.
+    """
+    try:
+        return await task_service.get_conversation(
+            db, actor=current_user, task_id=task_id, assignee_id=assignee_id
+        )
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+
+
+@router.post("/{task_id}/replies", response_model=TaskConversationOut, status_code=status.HTTP_201_CREATED)
+async def add_task_reply(
+    task_id: uuid.UUID,
+    current_user: CurrentUser,
+    body: str = Form(default=""),
+    files: list[UploadFile] = File(default=[]),
+    db: AsyncSession = Depends(get_db),
+) -> TaskConversationOut:
+    """
+    POST /tasks/{task_id}/replies — رد جديد (multipart: body نص اختياري، files حتى 5).
+    - Validation: نص أو مرفق؛ النص حتى 5000 حرف؛ كل ملف ضمن حد رفع الوثائق.
+    - 201: المحادثة بعد الرد. - 400: بيانات غير صالحة. - 403: مو مشارك.
+    - 404: المهمة غير موجودة. - 409: المهمة مكتملة (قراءة فقط).
+    - التأثيرات: إشعار باقي المشاركين (جرس + بريد مختصر).
+    """
+    if len(files) > REPLY_MAX_FILES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"الحد الأقصى {REPLY_MAX_FILES} ملفات لكل رد")
+    uploaded = [
+        (f.filename or "ملف", f.content_type or "application/octet-stream", await f.read()) for f in files
+    ]
+    try:
+        return await task_service.add_reply(db, actor=current_user, task_id=task_id, body=body, files=uploaded)
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+
+
+@router.patch("/{task_id}/replies/{reply_id}", response_model=TaskConversationOut)
+async def edit_task_reply(
+    task_id: uuid.UUID,
+    reply_id: uuid.UUID,
+    payload: TaskReplyEdit,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> TaskConversationOut:
+    """
+    PATCH /tasks/{task_id}/replies/{reply_id} — تعديل نص الرد (صاحبه فقط، خلال 10 دقائق).
+    - 400: انتهت المهلة/الرد محذوف/فارغ بدون مرفق. - 403: مو صاحب الرد أو مو مشارك.
+    - 404: غير موجود. - 409: المهمة مكتملة.
+    """
+    try:
+        return await task_service.edit_reply(
+            db, actor=current_user, task_id=task_id, reply_id=reply_id, body=payload.body
+        )
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+
+
+@router.delete("/{task_id}/replies/{reply_id}", response_model=TaskConversationOut)
+async def delete_task_reply(
+    task_id: uuid.UUID, reply_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> TaskConversationOut:
+    """
+    DELETE /tasks/{task_id}/replies/{reply_id} — حذف ناعم للرد (صاحبه فقط، خلال 10 دقائق).
+    يرجع المحادثة (الرد يظهر "تم حذف هذا الرد"). نفس أخطاء التعديل.
+    """
+    try:
+        return await task_service.delete_reply(db, actor=current_user, task_id=task_id, reply_id=reply_id)
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+
+
+@router.get("/{task_id}/replies/attachments/{attachment_id}/download")
+async def download_task_reply_attachment(
+    task_id: uuid.UUID, attachment_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> Response:
+    """
+    GET /tasks/{task_id}/replies/attachments/{attachment_id}/download — مرفق رد (للمشاركين فقط).
+    - 404: غير موجود أو مرفق رد محذوف. - 403: مو مشارك.
+    """
+    try:
+        attachment, content = await task_service.download_reply_attachment(
+            db, actor=current_user, task_id=task_id, attachment_id=attachment_id
+        )
+    except _SERVICE_ERRORS as exc:
+        raise _handle_errors(exc) from exc
+    return Response(
+        content=content,
+        media_type=attachment.mime_type,
+        headers={"Content-Disposition": _content_disposition(attachment.file_name)},
+    )

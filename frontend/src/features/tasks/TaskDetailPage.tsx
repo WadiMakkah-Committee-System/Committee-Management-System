@@ -50,6 +50,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useFilePreview } from '@/hooks/useFilePreview'
 import { TaskFormModal, type TaskFormSubmitValues } from './TaskFormModal'
 import { TaskPipeline } from './TaskPipeline'
+import { TaskConversation } from './TaskConversation'
 import { cn, extractErrorMessage, formatDate, formatDateTime, getInitials } from '@/lib/utils'
 import { fetchTaskAttachmentBlob } from '@/api/tasks'
 import type { TaskActivityEntry, TaskAttachment, TaskStatus } from '@/types'
@@ -125,6 +126,17 @@ export function TaskDetailPage() {
   // لمهمته هو تحديدًا فقط — نفس فحص tasks.update بالباك-إند تمامًا
   // (راجعي task_service.attachments._require_object_scoped_access).
   const canManageAttachments = isChair || isAssignee
+
+  // محادثات المهمة (0055): رئيس اللجنة وأمين سرها والمكلّف بالمهمة فقط، بقرار صاحب
+  // المشروع (باقي الأعضاء ما يشوفونها). لكل مكلّف محادثته (2026-12-14)، والمكلّف
+  // السابق يقرأ محادثته القديمة. الخادم يفحص نفس الشروط.
+  const isSecretary = !!committee && !!user && committee.secretary_user_id === user.user_id
+  const isFormerAssignee =
+    !!task &&
+    !!user &&
+    !isAssignee &&
+    task.assignment_history.some((h) => h.to_user.user_id === user.user_id || h.from_user?.user_id === user.user_id)
+  const canChat = isChair || isSecretary || isAssignee || isFormerAssignee
 
   const isLocked = task?.status === 'completed'
 
@@ -470,6 +482,8 @@ export function TaskDetailPage() {
           )}
         </Card>
       ) : null}
+
+      {canChat && taskId && <TaskConversation taskId={taskId} />}
 
       {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
       <Slot name="tasks.detail.extra" context={{ taskId }} />

@@ -100,6 +100,7 @@ async def list_attachments(
     await _require_object_scoped_access(
         access, committee, task, _VIEW_DETAILS, "ليست لديك صلاحية عرض مرفقات هذه المهمة",
         "لا يمكنك عرض مرفقات إلا لمهامك المسندة لك أنت تحديدًا",
+        for_viewing=True,
     )
 
     stmt = (
@@ -127,6 +128,7 @@ async def get_attachment_download(
     await _require_object_scoped_access(
         access, committee, task, _VIEW_DETAILS, "ليست لديك صلاحية لعرض مرفقات هذه المهمة",
         "لا يمكنك عرض مرفقات إلا لمهامك المسندة لك أنت تحديدًا",
+        for_viewing=True,
     )
 
     link_result = await db.execute(

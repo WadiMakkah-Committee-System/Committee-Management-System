@@ -37,6 +37,7 @@ from app.models.notification import Notification
 from app.models.password_reset_token import PasswordResetToken
 from app.models.role import Permission, Role
 from app.models.task import Task, TaskAssignmentHistory, TaskStatus
+from app.models.task_reply import TaskReply, TaskReplyAttachment
 from app.models.ticket import Ticket, TicketAttachment, TicketMessage, TicketStatus
 from app.models.user import User, UserStatus
 from app.models.user_role import UserRole
@@ -85,6 +86,8 @@ __all__ = [
     "Role",
     "Task",
     "TaskAssignmentHistory",
+    "TaskReply",
+    "TaskReplyAttachment",
     "TaskStatus",
     "Ticket",
     "TicketAttachment",
