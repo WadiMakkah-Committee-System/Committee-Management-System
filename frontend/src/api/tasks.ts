@@ -4,6 +4,7 @@ import type {
   Task,
   TaskActivityEntry,
   TaskAttachment,
+  TaskConversation,
   TaskCreatePayload,
   TaskReassignPayload,
   TaskStatus,
@@ -101,6 +102,57 @@ export async function fetchTaskAttachmentBlob(
   // fileNameFromDisposition (وليس استخراج يدوي ساذج): الباك-إند يرسل
   // filename*=UTF-8'' للاسم العربي الفعلي (إصلاح 2026-11-02 بعد خلل
   // UnicodeEncodeError بالرأس) — نفس أسلوب تحميل مرفقات الاجتماعات/المحضر.
+  const disposition = String(response.headers['content-disposition'] ?? '')
+  return { blob: response.data as Blob, fileName: fileNameFromDisposition(disposition, 'attachment') }
+}
+
+// ============================ محادثات المهمة (0055) ============================
+// محادثة لكل مكلّف (2026-12-14). الأطراف: رئيس اللجنة وأمين سرها والمكلّف الحالي،
+// والمكلّف السابق يقرأ محادثته فقط (الخادم يرجع 403 لغيرهم).
+// الرد يروح دائمًا لمحادثة المكلّف الحالي. كل عملية ترجع المحادثة كاملة بعدها.
+
+/**
+ * محادثة مكلّف: الردود ومرفقاتها، والمحادثات المتاحة، وهل يمكن الرد الآن.
+ * assigneeId: صاحب المحادثة. بدونه يختار الخادم المحادثة الافتراضية للمستخدم.
+ */
+export async function fetchTaskConversation(taskId: string, assigneeId?: string | null): Promise<TaskConversation> {
+  const { data } = await apiClient.get<TaskConversation>(`/tasks/${taskId}/replies`, {
+    params: assigneeId ? { assignee_id: assigneeId } : undefined,
+  })
+  return data
+}
+
+/** رد جديد: نص اختياري وحتى 5 ملفات (multipart). */
+export async function addTaskReply(taskId: string, body: string, files: File[]): Promise<TaskConversation> {
+  const form = new FormData()
+  form.append('body', body)
+  files.forEach((file) => form.append('files', file))
+  const { data } = await apiClient.post<TaskConversation>(`/tasks/${taskId}/replies`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+/** تعديل نص الرد (لصاحبه خلال 10 دقائق). */
+export async function editTaskReply(taskId: string, replyId: string, body: string): Promise<TaskConversation> {
+  const { data } = await apiClient.patch<TaskConversation>(`/tasks/${taskId}/replies/${replyId}`, { body })
+  return data
+}
+
+/** حذف الرد (لصاحبه خلال 10 دقائق) — حذف ناعم. */
+export async function deleteTaskReply(taskId: string, replyId: string): Promise<TaskConversation> {
+  const { data } = await apiClient.delete<TaskConversation>(`/tasks/${taskId}/replies/${replyId}`)
+  return data
+}
+
+/** محتوى مرفق رد واسمه الأصلي (للعرض أو التنزيل). */
+export async function fetchTaskReplyAttachmentBlob(
+  taskId: string,
+  attachmentId: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await apiClient.get(`/tasks/${taskId}/replies/attachments/${attachmentId}/download`, {
+    responseType: 'blob',
+  })
   const disposition = String(response.headers['content-disposition'] ?? '')
   return { blob: response.data as Blob, fileName: fileNameFromDisposition(disposition, 'attachment') }
 }

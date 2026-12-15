@@ -99,6 +99,7 @@ async def get_task(db: AsyncSession, task_id: uuid.UUID, *, actor: User) -> Task
         _VIEW_DETAILS,
         "ليست لديك صلاحية لعرض هذه المهمة",
         "يمكنك عرض المهام المسندة إليك فقط",
+        for_viewing=True,
     )
     return task
 
@@ -147,9 +148,10 @@ async def list_tasks(
             # نفس استعلام المهام (subquery) بدل استعلام مستقل قبله — نفس
             # النتيجة حرفيًا: لجان يرأسها → كل مهامها، ولجان هو عضو فيها فقط
             # → مهامه المسندة له فقط.
+            # أمين السر مثل الرئيس بالعرض (2026-12-13): يشوف كل مهام لجنته عشان يشارك في محادثاتها.
             chaired_committee_ids = select(Committee.committee_id).where(
                 Committee.committee_id.in_(committee_ids),
-                Committee.chair_user_id == actor.user_id,
+                or_(Committee.chair_user_id == actor.user_id, Committee.secretary_user_id == actor.user_id),
             )
             conditions.append(
                 and_(

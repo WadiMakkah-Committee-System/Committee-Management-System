@@ -1300,6 +1300,63 @@ export interface TaskAttachment {
   linked_at: string
 }
 
+/** مرفق رد بمحادثة المهمة — مطابق لـ TaskReplyAttachmentOut (schemas/task_reply.py). */
+export interface TaskReplyAttachment {
+  attachment_id: string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  uploaded_by_name: string | null
+  created_at: string
+}
+
+/** كاتب الرد وصفته الحالية بالمهمة (null لو ما عاد مشاركًا، مثل مكلّف سابق). */
+export interface TaskReplyPerson {
+  user_id: string
+  full_name: string
+  role_label: string | null
+}
+
+/**
+ * رد بمحادثة المهمة (migration 0055 — 2026-12-13). المحذوف: body = null وبدون مرفقات.
+ * author_side: outgoing = طرف اللجنة (الرئيس/أمين السر)، incoming = المكلّف بالمهمة.
+ */
+export interface TaskReply {
+  reply_id: string
+  body: string | null
+  author: TaskReplyPerson | null
+  author_side: 'incoming' | 'outgoing'
+  attachments: TaskReplyAttachment[]
+  is_edited: boolean
+  is_deleted: boolean
+  can_edit: boolean
+  editable_until: string | null
+  created_at: string
+}
+
+/** محادثة مكلّف واحد في المهمة (المحادثة مربوطة بالشخص — 2026-12-14). */
+export interface TaskThread {
+  assignee: TaskReplyPerson
+  is_current: boolean
+  reply_count: number
+  last_reply_at: string | null
+}
+
+/**
+ * محادثة مكلّف واحد كما يراها المستخدم — مطابق لـ TaskConversationOut.
+ * threads: المحادثات المتاحة له (الرئيس والأمين: كل المكلّفين، والمكلّف: محادثته فقط).
+ */
+export interface TaskConversation {
+  thread: TaskThread
+  threads: TaskThread[]
+  replies: TaskReply[]
+  can_reply: boolean
+  read_only_reason: string | null
+  max_chars: number
+  max_files: number
+  edit_window_minutes: number
+}
+
 /** سطر واحد بمسار المهمة الموحَّد (إعادة إسناد + تغييرات حالة/أولوية/بيانات) — مطابق لـ TaskActivityEntry بالباك-إند. */
 export interface TaskActivityEntry {
   entry_type: 'reassigned' | 'status_changed' | 'priority_changed' | 'details_updated'

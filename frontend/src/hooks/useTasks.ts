@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as tasksApi from '@/api/tasks'
-import type { Task, TaskCreatePayload, TaskStatus, TaskUpdatePayload } from '@/types'
+import type { Task, TaskConversation, TaskCreatePayload, TaskStatus, TaskUpdatePayload } from '@/types'
 import { seedFromLists } from '@/lib/listCache'
 import { applyOptimistic, patchEverywhere, removeFromLists, rollbackOptimistic } from '@/lib/optimistic'
 
@@ -8,6 +8,7 @@ export const tasksKeys = {
   all: ['tasks'] as const,
   detail: (taskId: string) => ['tasks', taskId] as const,
   activity: (taskId: string) => ['tasks', taskId, 'activity'] as const,
+  conversation: (taskId: string) => ['tasks', taskId, 'conversation'] as const,
 }
 
 /**
@@ -130,6 +131,8 @@ export function useUpdateTaskStatus() {
     onSettled: (_data, _err, variables) => {
       queryClient.invalidateQueries({ queryKey: tasksKeys.all, exact: true })
       queryClient.invalidateQueries({ queryKey: tasksKeys.activity(variables.taskId) })
+      // إكمال المهمة يقفل المحادثة (قراءة فقط).
+      queryClient.invalidateQueries({ queryKey: tasksKeys.conversation(variables.taskId) })
     },
   })
 }
@@ -169,5 +172,55 @@ export function useDeleteTaskAttachment() {
       tasksApi.deleteTaskAttachment(taskId, documentId),
     onSuccess: (_data, variables) =>
       queryClient.invalidateQueries({ queryKey: ['tasks', variables.taskId, 'attachments'] }),
+  })
+}
+
+/** مفتاح محادثة مكلّف: null = المحادثة الافتراضية اللي يختارها الخادم. */
+function conversationKey(taskId: string, assigneeId: string | null) {
+  return [...tasksKeys.conversation(taskId), assigneeId ?? 'default'] as const
+}
+
+/**
+ * محادثة مكلّف في المهمة (0055 — محادثة لكل مكلّف، 2026-12-14). enabled للأطراف فقط
+ * (الرئيس، الأمين، المكلّف الحالي أو السابق) حتى ما يطلبها غيرهم ويرجع 403.
+ * تتحدّث كل 10 ثوانٍ والصفحة ظاهرة (مثل محادثة الحوكمة).
+ */
+export function useTaskConversation(taskId: string | undefined, assigneeId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: conversationKey(taskId ?? '', assigneeId),
+    queryFn: () => tasksApi.fetchTaskConversation(taskId!, assigneeId),
+    enabled: !!taskId && enabled,
+    refetchInterval: 10_000,
+  })
+}
+
+/** يحفظ المحادثة الراجعة من الخادم بعد أي عملية (بدون طلب جلب إضافي). */
+function useConversationWriter(taskId: string, assigneeId: string | null) {
+  const queryClient = useQueryClient()
+  return (conversation: TaskConversation) =>
+    queryClient.setQueryData(conversationKey(taskId, assigneeId), conversation)
+}
+
+export function useAddTaskReply(taskId: string, assigneeId: string | null) {
+  const write = useConversationWriter(taskId, assigneeId)
+  return useMutation({
+    mutationFn: ({ body, files }: { body: string; files: File[] }) => tasksApi.addTaskReply(taskId, body, files),
+    onSuccess: write,
+  })
+}
+
+export function useEditTaskReply(taskId: string, assigneeId: string | null) {
+  const write = useConversationWriter(taskId, assigneeId)
+  return useMutation({
+    mutationFn: ({ replyId, body }: { replyId: string; body: string }) => tasksApi.editTaskReply(taskId, replyId, body),
+    onSuccess: write,
+  })
+}
+
+export function useDeleteTaskReply(taskId: string, assigneeId: string | null) {
+  const write = useConversationWriter(taskId, assigneeId)
+  return useMutation({
+    mutationFn: (replyId: string) => tasksApi.deleteTaskReply(taskId, replyId),
+    onSuccess: write,
   })
 }
