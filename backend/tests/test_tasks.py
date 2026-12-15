@@ -297,12 +297,32 @@ async def test_member_can_update_status_of_own_task_only(
     assert other_update.status_code == 403, other_update.text
 
 
-async def test_chair_can_update_status_of_any_task_in_committee(
+async def test_chair_cannot_update_status_of_others_task(
     client: AsyncClient, auth_headers, roles_by_name: dict[str, str], super_admin_user: User
 ) -> None:
+    """بلاغ لجين 2026-12-15: الرئيسة كانت تقدر تحدّث حالة أي مهمة بلجنتها
+    حتى لو مو مسؤولة عنها — المفروض بس المسؤول الفعلي (status.update_status
+    chair_bypass=False). العرض/الإدارة العامة لرئيسة اللجنة غير متأثرين."""
     ctx = await _create_approved_committee(client, auth_headers, roles_by_name, suffix="chairstatus")
 
     task = await _create_task(client, ctx, assignee_id=ctx["member_ids"][0])
+    task_id = task.json()["task_id"]
+
+    update = await client.post(
+        f"/api/v1/tasks/{task_id}/status", json={"status": "completed"}, headers=ctx["chair_headers"]
+    )
+    assert update.status_code == 403, update.text
+
+
+async def test_chair_can_update_status_when_assignee_herself(
+    client: AsyncClient, auth_headers, roles_by_name: dict[str, str], super_admin_user: User
+) -> None:
+    """الرئيسة تحدّث حالة المهمة لو كانت هي المسؤولة الفعلية عنها — سواء
+    عيّنت نفسها عند الإنشاء، أو أعادت إسنادها لنفسها لاحقًا (نفس شرط أي
+    عضو عادي، بلا أي استثناء خاص لكونها رئيسة)."""
+    ctx = await _create_approved_committee(client, auth_headers, roles_by_name, suffix="chairstatusself")
+
+    task = await _create_task(client, ctx, assignee_id=ctx["chair_id"])
     task_id = task.json()["task_id"]
 
     update = await client.post(
@@ -320,8 +340,14 @@ async def test_cannot_modify_completed_task(
     task = await _create_task(client, ctx, assignee_id=ctx["member_ids"][0])
     task_id = task.json()["task_id"]
 
+    # تحديث الحالة (إكمالها، وإعادة محاولة التغيير بعدها) مقصور على
+    # المسؤول الفعلي عن المهمة (member_ids[0]) الآن — راجعي إصلاح بلاغ
+    # لجين 2026-12-15 أعلاه بالملف. بقية العمليات (تعديل/حذف/إعادة إسناد)
+    # تبقى صلاحية إدارية عامة للرئيسة غير متأثرة بهذا الإصلاح.
     complete = await client.post(
-        f"/api/v1/tasks/{task_id}/status", json={"status": "completed"}, headers=ctx["chair_headers"]
+        f"/api/v1/tasks/{task_id}/status",
+        json={"status": "completed"},
+        headers=ctx["member_headers_list"][0],
     )
     assert complete.status_code == 200, complete.text
 
@@ -341,7 +367,9 @@ async def test_cannot_modify_completed_task(
     assert reassign_attempt.status_code == 409, reassign_attempt.text
 
     status_attempt = await client.post(
-        f"/api/v1/tasks/{task_id}/status", json={"status": "todo"}, headers=ctx["chair_headers"]
+        f"/api/v1/tasks/{task_id}/status",
+        json={"status": "todo"},
+        headers=ctx["member_headers_list"][0],
     )
     assert status_attempt.status_code == 409, status_attempt.text
 

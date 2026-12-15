@@ -34,19 +34,30 @@ async def _require_object_scoped_access(
     code: str,
     message: str,
     own_only_message: str,
+    *,
+    chair_bypass: bool = True,
 ) -> None:
     """
     فحص صلاحية بمرحلتين: (1) هل يملك الكود أصلًا (نظام أو لجنة)، (2) إن كان
-    امتلاكه عبر عضوية اللجنة (لا نطاق نظام) وهو ليس رئيس اللجنة — يُقيَّد
-    بمهامه المسندة له هو تحديدًا فقط. رئيس اللجنة أو صاحب نطاق نظام
-    (all/department) غير مقيَّدين بهذا الشرط الإضافي.
+    امتلاكه عبر عضوية اللجنة (لا نطاق نظام) — يُقيَّد بمهامه المسندة له هو
+    تحديدًا فقط، إلا لو كان رئيس اللجنة وchair_bypass=True (الافتراضي).
+    صاحب نطاق نظام (all/department) غير مقيَّد بهذا الشرط الإضافي إطلاقًا
+    بأي الحالتين (أعلى من استثناء الرئيس).
+
+    chair_bypass=False (طلب لجين 2026-12-15 — بلاغ: رئيسة اللجنة كانت تقدر
+    تحدّث حالة أي مهمة بلجنتها، والمفروض بس المسؤول الفعلي عن المهمة
+    تحديدًا، سواء عيّنت الرئيسة نفسها مسؤولة، أو أسندها أمين السر لها):
+    يُستخدَم حصريًا من status.update_status — تحديث الحالة مقصور على
+    المسؤول الفعلي بالمهمة بغض النظر عن كونه رئيس اللجنة من عدمه. العرض
+    (_VIEW_DETAILS) وإدارة المرفقات (_ATTACHMENTS_MANAGE) يبقيان بالسلوك
+    الافتراضي (رئيسة اللجنة تشوف/ترفق على كل مهام لجنتها) — غير متأثرين.
     """
     actor = access.actor
     if system_scope_allows(actor, committee, code):
         return
     if not await access.has(committee, code):
         raise TaskForbiddenError(message)
-    if not _is_chair(actor, committee) and task.assignee_user_id != actor.user_id:
+    if not (chair_bypass and _is_chair(actor, committee)) and task.assignee_user_id != actor.user_id:
         raise TaskForbiddenError(own_only_message)
 
 
