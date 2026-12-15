@@ -83,11 +83,19 @@ export async function deleteDocument(documentId: string): Promise<void> {
 }
 
 /**
+ * محتوى الوثيقة كـ Blob — للتنزيل ولزر "عرض" (2026-12-13). نفس مسار التنزيل،
+ * والخادم يفحص صلاحية الوصول للوثيقة فيه.
+ */
+export async function fetchDocumentBlob(documentId: string): Promise<Blob> {
+  const response = await apiClient.get(`/documents/${documentId}/download`, { responseType: 'blob' })
+  return response.data as Blob
+}
+
+/**
  * يحمّل الوثيقة كـ Blob من الباك-إند ثم يُنزّلها في المعروضة أصلًا (fileName) بدل تحليل Content-Disposition يدويًا.
  */
 export async function downloadDocument(documentId: string, fileName: string): Promise<void> {
-  const response = await apiClient.get(`/documents/${documentId}/download`, { responseType: 'blob' })
-  const url = window.URL.createObjectURL(response.data as Blob)
+  const url = window.URL.createObjectURL(await fetchDocumentBlob(documentId))
   const link = document.createElement('a')
   link.href = url
   link.download = fileName

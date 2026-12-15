@@ -4,50 +4,9 @@ import { ChevronLeft, ChevronRight, EyeOff, FileText, Loader2, MonitorUp, Rotate
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import type { LivePresentation } from '@/hooks/useMeetingRealtime'
 import { cn, extractErrorMessage } from '@/lib/utils'
+import { useElementSize } from '@/hooks/useElementSize'
+import { loadPdfJs } from '@/lib/pdfjs'
 import { presentationPreviewQuery } from './presentable'
-
-type PdfJs = typeof import('pdfjs-dist')
-
-let pdfjsPromise: Promise<PdfJs> | null = null
-
-/**
- * يحمّل pdf.js عند أول عرض فقط (مكتبة كبيرة — ما تدخل بحزمة الصفحة الأساسية)
- * ويضبط الـworker (ملف منفصل يبنيه Vite ويعطينا رابطه). لو فشل التحميل (انقطاع نت)
- * نصفّر الوعد عشان "إعادة المحاولة" تحاول من جديد.
- */
-function loadPdfJs(): Promise<PdfJs> {
-  pdfjsPromise ??= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
-    .then(([pdfjs, worker]) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-      return pdfjs
-    })
-    .catch((err: unknown) => {
-      pdfjsPromise = null
-      throw err
-    })
-  return pdfjsPromise
-}
-
-/** حجم عنصر يتحدّث مع تغيّر مساحته (فتح/طي اللوحات، تكبير النافذة). */
-function useElementSize<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setSize((prev) =>
-        Math.round(prev.width) === Math.round(width) && Math.round(prev.height) === Math.round(height)
-          ? prev
-          : { width, height },
-      )
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  return { ref, size }
-}
 
 /**
  * صفحة PDF واحدة مرسومة على canvas بحجم يناسب المساحة (contain) وبدقة الشاشة.
