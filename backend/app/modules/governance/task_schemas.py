@@ -56,6 +56,20 @@ class GovTaskReplyCreate(BaseModel):
         return self
 
 
+class GovTaskReplyEdit(BaseModel):
+    """تعديل نص رد مهمة الجهة خلال TASK_REPLY_EDIT_WINDOW_MINUTES — نفس GovReplyEdit
+    بالقرارات، إلا أن body هنا مطلوب دائمًا (لا ردود بمرفق فقط بمهام الجهات)."""
+
+    body: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def _not_blank(self) -> "GovTaskReplyEdit":
+        self.body = self.body.strip()
+        if not self.body:
+            raise ValueError("نص الرد فارغ")
+        return self
+
+
 class GovPersonBrief(BaseModel):
     user_id: uuid.UUID
     full_name: str
@@ -100,10 +114,16 @@ class GovTaskAttachmentOut(BaseModel):
 
 
 class GovTaskReplyOut(BaseModel):
+    """رد في محادثة مهمة الجهة. المحذوف يرجع بدون نص (is_deleted=True)."""
+
     reply_id: uuid.UUID
-    body: str
+    body: str | None
     author: GovPersonBrief | None
     author_side: Literal["incoming", "outgoing"]
+    is_edited: bool = False
+    is_deleted: bool = False
+    can_edit: bool = False
+    editable_until: datetime | None = None
     created_at: datetime
 
 

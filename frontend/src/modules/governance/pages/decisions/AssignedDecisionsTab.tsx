@@ -40,7 +40,8 @@ interface Props {
 
 export default function AssignedDecisionsTab({ context }: Props) {
   const navigate = useNavigate()
-  const assignments = useDecisionAssignments()
+  // بلاغ لجين 2026-12-13: نفس polling مهام الجهات بالضبط.
+  const assignments = useDecisionAssignments({ refetchIntervalMs: 5_000 })
   const shares = useMyDecisionShares()
   const options = useDecisionAssignOptions()
   const [side, setSide] = useState<Side | null>(null)
