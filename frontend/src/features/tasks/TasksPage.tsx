@@ -91,7 +91,8 @@ export function TasksPage() {
   // تحميل مسبق للتفاصيل عند مرور الماوس/التركيز على العنصر (تحسين أداء 2026-10-24).
   const prefetchTask = usePrefetchTask()
   const user = useAuthStore((s) => s.user)
-  const { data: tasks, isLoading, isError, refetch } = useTasks()
+  // بلاغ لجين 2026-12-13: مهمة جديدة ما تظهر إلا بريفرش يدوي.
+  const { data: tasks, isLoading, isError, refetch } = useTasks({ refetchIntervalMs: 5_000 })
   const { data: committees } = useCommittees()
   const { data: creatableCommitteeIds } = useCreatableCommitteeIds()
   const createMutation = useCreateTask()

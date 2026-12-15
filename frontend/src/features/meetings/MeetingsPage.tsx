@@ -122,7 +122,8 @@ export function MeetingsPage() {
   // تحميل مسبق للتفاصيل عند مرور الماوس/التركيز على العنصر (تحسين أداء 2026-10-24).
   const prefetchMeeting = usePrefetchMeeting()
   const user = useAuthStore((s) => s.user)
-  const { data: meetings, isLoading, isError, refetch } = useMeetings()
+  // بلاغ لجين 2026-12-13: اجتماع جديد ما يظهر إلا بريفرش يدوي.
+  const { data: meetings, isLoading, isError, refetch } = useMeetings({ refetchIntervalMs: 5_000 })
   const { data: committees } = useCommittees()
   const { data: schedulableCommitteeIds } = useSchedulableCommitteeIds()
   const createWithFilesMutation = useCreateMeetingWithAttachments()

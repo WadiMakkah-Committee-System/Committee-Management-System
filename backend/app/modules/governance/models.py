@@ -20,7 +20,7 @@ from datetime import datetime
 
 from datetime import date
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, FetchedValue, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -155,6 +155,12 @@ class GovEntityTask(Base):
     to_entity: Mapped[GovEntity] = relationship(foreign_keys=[to_entity_id], lazy="joined")
 
 
+#: مهلة تعديل رد مهمة الجهة وحذفه (مثل الواتساب) — نفس آلية ردود إسناد
+#: القرارات بالضبط (راجعي REPLY_EDIT_WINDOW_MINUTES بـdecision_models.py)
+#: ونفس القيمة في trigger القاعدة (g0005). طلب لجين 2026-12-13.
+TASK_REPLY_EDIT_WINDOW_MINUTES = 10
+
+
 class GovTaskReply(Base):
     __tablename__ = "gov_task_replies"
 
@@ -170,6 +176,13 @@ class GovTaskReply(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # يضبطهما trigger القاعدة (gov_task_reply_guard — g0005)؛ الخدمة ترسل أي قيمة غير فارغة لـ deleted_at.
+    edited_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, server_onupdate=FetchedValue()
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, server_onupdate=FetchedValue()
     )
 
 
