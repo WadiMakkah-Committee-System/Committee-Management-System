@@ -11,8 +11,17 @@ export const tasksKeys = {
   conversation: (taskId: string) => ['tasks', taskId, 'conversation'] as const,
 }
 
-export function useTasks() {
-  return useQuery({ queryKey: tasksKeys.all, queryFn: tasksApi.fetchTasks })
+/**
+ * بلاغ لجين 2026-12-13: مهمة جديدة ما تظهر إلا بريفرش يدوي للصفحة —
+ * Polling اختياري بنفس نمط وحدة الحوكمة بالضبط (refetchIntervalMs)،
+ * يفعّله فقط من يطلبه صراحة (TasksPage.tsx أثناء بقاء الصفحة مفتوحة).
+ */
+export function useTasks(options?: { refetchIntervalMs?: number }) {
+  return useQuery({
+    queryKey: tasksKeys.all,
+    queryFn: tasksApi.fetchTasks,
+    refetchInterval: options?.refetchIntervalMs,
+  })
 }
 
 /**
