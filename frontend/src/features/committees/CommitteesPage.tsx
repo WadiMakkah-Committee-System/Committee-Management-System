@@ -27,7 +27,7 @@ export function CommitteesPage() {
 
   const [search, setSearch] = useState('')
 
-  // موظفو إدارتي بلجان أخرى — مراجعة لاما 2026-08-30 (الجولة الثالثة):
+  // موظفو الإدارة في لجان أخرى — مراجعة لاما 2026-08-30 (الجولة الثالثة):
   // سطح خفيف منفصل عن القائمة الرئيسية، يظهر فقط لمستخدم له إدارة فعلية.
   const currentUser = useAuthStore((s) => s.user)
   const showElsewhereSection =
@@ -141,7 +141,7 @@ export function CommitteesPage() {
         <div className="flex flex-col gap-3 rounded-sm border border-border-default bg-bg-surface p-4">
           <div className="flex items-center gap-2">
             <Building2 size={16} className="text-text-muted" />
-            <h2 className="text-sm font-semibold text-text-primary">موظفو إدارتي بلجان أخرى</h2>
+            <h2 className="text-sm font-semibold text-text-primary">موظفو الإدارة في لجان أخرى</h2>
           </div>
           <p className="text-xs text-text-muted">
             موظفون من إدارتك أعضاء بلجان تتبع إدارات أخرى — معلومة تعريفية فقط (الموظف/اللجنة/الإدارة)، بدون تفاصيل اللجنة الكاملة

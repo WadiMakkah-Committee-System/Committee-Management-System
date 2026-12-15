@@ -91,7 +91,7 @@ export function DocumentChatPanel({
             <button
               type="button"
               onClick={() => setHistoryOpen((o) => !o)}
-              title="محادثاتي السابقة"
+              title="المحادثات السابقة"
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
             >
               <Clock size={15} />

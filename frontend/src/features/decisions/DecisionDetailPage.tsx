@@ -40,9 +40,12 @@ import { ActionMenu } from '@/components/ui/ActionMenu'
 import { Textarea } from '@/components/ui/Textarea'
 import { DecisionStatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { useFilePreview } from '@/hooks/useFilePreview'
+import { fetchDecisionAttachmentBlob } from '@/api/decisions'
 import { DecisionFormModal, type DecisionFormSubmitValues } from './DecisionFormModal'
 import { cn, extractErrorMessage, formatDate, formatDateTime, scopeFor } from '@/lib/utils'
 import { FixedVoteOptions } from './FixedVoteOptions'
+import type { DecisionAttachment } from '@/types'
 
 /**
  * تفاصيل قرار واحد + التصويت والاعتماد. راجعي رأس decision_service.py
@@ -84,6 +87,7 @@ export function DecisionDetailPage() {
   const [abstainOptionPending, setAbstainOptionPending] = useState<string | null>(null)
   const [abstainReasonText, setAbstainReasonText] = useState('')
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const filePreview = useFilePreview()
 
   /**
    * تصحيح 2026-09-02 — نفس إصلاح MeetingDetailPage.tsx.canManage بالضبط.
@@ -111,6 +115,35 @@ export function DecisionDetailPage() {
     !!committee &&
     (committee.chair_user_id === user.user_id ||
       committee.members.some((m) => m.user_id === user.user_id))
+
+  function openAttachment(a: DecisionAttachment) {
+    if (decisionId && filePreview.canPreview(a.file_name, a.mime_type)) {
+      filePreview.openPreview({
+        fileName: a.file_name,
+        mimeType: a.mime_type,
+        fileKey: a.document_id,
+        fetchBlob: () => fetchDecisionAttachmentBlob(decisionId, a.document_id).then((r) => r.blob),
+        onDownload: () => void downloadAttachment(a.document_id),
+      })
+    } else {
+      void downloadAttachment(a.document_id)
+    }
+  }
+
+  async function downloadAttachment(documentId: string) {
+    if (!decisionId) return
+    try {
+      const { blob, fileName } = await fetchDecisionAttachmentBlob(decisionId, documentId)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error')
+    }
+  }
 
   if (isLoading) {
     return (
@@ -397,7 +430,7 @@ export function DecisionDetailPage() {
                   value={abstainReasonText}
                   onChange={(e) => setAbstainReasonText(e.target.value)}
                   rows={2}
-                  placeholder="اذكري سبب امتناعك عن التصويت..."
+                  placeholder="يُرجى ذكر سبب الامتناع عن التصويت..."
                 />
                 <div className="flex items-center gap-2">
                   <Button size="sm" onClick={handleAbstainConfirm} loading={castVoteMutation.isPending}>
@@ -469,26 +502,28 @@ export function DecisionDetailPage() {
           <ul className="mt-3 flex flex-col gap-2">
             {attachments?.map((a) => (
               <li key={a.document_id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="truncate">{a.title}</span>
-                <a
-                  href="#"
-                  onClick={async (e) => {
-                    e.preventDefault()
-                    if (!decisionId) return
-                    const { fetchDecisionAttachmentBlob } = await import('@/api/decisions')
-                    const { blob, fileName } = await fetchDecisionAttachmentBlob(decisionId, a.document_id)
-                    const url = URL.createObjectURL(blob)
-                    const link = document.createElement('a')
-                    link.href = url
-                    link.download = fileName
-                    link.click()
-                    URL.revokeObjectURL(url)
-                  }}
-                  className="flex shrink-0 items-center gap-1 text-xs text-brand-primary hover:underline"
+                {/* الضغط على الملف يفتحه على طول (2026-12-13): PDF والصور بالعارض، وغيرها تنزل. */}
+                <button
+                  type="button"
+                  onClick={() => openAttachment(a)}
+                  className="min-w-0 truncate text-start hover:text-brand-primary hover:underline"
+                  title={a.file_name}
                 >
-                  <Download size={13} />
-                  تحميل
-                </a>
+                  {a.title}
+                </button>
+                <div className="flex shrink-0 items-center gap-3">
+                  <a
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      void downloadAttachment(a.document_id)
+                    }}
+                    className="flex items-center gap-1 text-xs text-brand-primary hover:underline"
+                  >
+                    <Download size={13} />
+                    تحميل
+                  </a>
+                </div>
               </li>
             ))}
             {(!attachments || attachments.length === 0) && (
@@ -618,6 +653,8 @@ export function DecisionDetailPage() {
           />
         </>
       )}
+
+      {filePreview.modal}
     </div>
   )
 }

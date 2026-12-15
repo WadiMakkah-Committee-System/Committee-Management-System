@@ -40,7 +40,8 @@ interface Props {
 
 export default function AssignedDecisionsTab({ context }: Props) {
   const navigate = useNavigate()
-  const assignments = useDecisionAssignments()
+  // بلاغ لجين 2026-12-13: نفس polling مهام الجهات بالضبط.
+  const assignments = useDecisionAssignments({ refetchIntervalMs: 5_000 })
   const shares = useMyDecisionShares()
   const options = useDecisionAssignOptions()
   const [side, setSide] = useState<Side | null>(null)
@@ -113,14 +114,14 @@ export default function AssignedDecisionsTab({ context }: Props) {
       ) : visible.length === 0 ? (
         <EmptyState
           icon={<Forward size={26} />}
-          title={search ? 'لا توجد نتائج مطابقة' : activeSide === 'incoming' ? 'ما وصلك أي قرار مسند' : 'ما أسندت لجانك أي قرار بعد'}
+          title={search ? 'لا توجد نتائج مطابقة' : activeSide === 'incoming' ? 'ما وصلك أي قرار مسند' : 'لم تُسند لجانك أي قرار حتى الآن'}
           description={
             search
               ? 'جرّب كلمات بحث مختلفة'
               : activeSide === 'incoming'
                 ? 'القرارات المسندة لجهتك والمعمّمة لك تظهر هنا'
                 : canAssign
-                  ? 'استخدمي "إسناد قرار" لإرسال قرار لجهة أو أكثر'
+                  ? 'استخدم "إسناد قرار" لإرسال قرار إلى جهة أو أكثر'
                   : undefined
           }
         />

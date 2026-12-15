@@ -189,7 +189,7 @@ async def delete_entity(db: AsyncSession, *, actor_user_id: uuid.UUID, entity_id
         await db.flush()
     except IntegrityError as exc:
         await db.rollback()
-        raise GovConflictError("لا يمكن حذف جهة مرتبطة ببيانات؛ عطّليها بدلًا من ذلك") from exc
+        raise GovConflictError("لا يمكن حذف جهة مرتبطة ببيانات؛ يُرجى تعطيلها بدلًا من ذلك") from exc
     await db.commit()
     return True
 

@@ -4,50 +4,9 @@ import { ChevronLeft, ChevronRight, EyeOff, FileText, Loader2, MonitorUp, Rotate
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import type { LivePresentation } from '@/hooks/useMeetingRealtime'
 import { cn, extractErrorMessage } from '@/lib/utils'
+import { useElementSize } from '@/hooks/useElementSize'
+import { loadPdfJs } from '@/lib/pdfjs'
 import { presentationPreviewQuery } from './presentable'
-
-type PdfJs = typeof import('pdfjs-dist')
-
-let pdfjsPromise: Promise<PdfJs> | null = null
-
-/**
- * يحمّل pdf.js عند أول عرض فقط (مكتبة كبيرة — ما تدخل بحزمة الصفحة الأساسية)
- * ويضبط الـworker (ملف منفصل يبنيه Vite ويعطينا رابطه). لو فشل التحميل (انقطاع نت)
- * نصفّر الوعد عشان "إعادة المحاولة" تحاول من جديد.
- */
-function loadPdfJs(): Promise<PdfJs> {
-  pdfjsPromise ??= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
-    .then(([pdfjs, worker]) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-      return pdfjs
-    })
-    .catch((err: unknown) => {
-      pdfjsPromise = null
-      throw err
-    })
-  return pdfjsPromise
-}
-
-/** حجم عنصر يتحدّث مع تغيّر مساحته (فتح/طي اللوحات، تكبير النافذة). */
-function useElementSize<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setSize((prev) =>
-        Math.round(prev.width) === Math.round(width) && Math.round(prev.height) === Math.round(height)
-          ? prev
-          : { width, height },
-      )
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  return { ref, size }
-}
 
 /**
  * صفحة PDF واحدة مرسومة على canvas بحجم يناسب المساحة (contain) وبدقة الشاشة.
@@ -272,7 +231,7 @@ export function PresentationStage({
         <div className="m-auto flex flex-col items-center gap-3 text-center text-white/70">
           <Loader2 size={28} className="animate-spin" />
           <p className="text-sm">{kind === 'office' ? 'جاري تجهيز الملف للعرض...' : 'جاري تحميل الملف...'}</p>
-          {kind === 'office' && <p className="text-xs text-white/40">أول عرض لملف Word أو PowerPoint قد ياخذ ثواني</p>}
+          {kind === 'office' && <p className="text-xs text-white/40">قد يستغرق العرض الأول لملف Word أو PowerPoint بضع ثوانٍ</p>}
         </div>
       ) : kind === 'image' ? (
         <ImageView blob={fileQuery.data} />
@@ -315,7 +274,7 @@ export function PresentationStage({
                 type="button"
                 onClick={onHide}
                 className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-white transition-all hover:bg-white/15 active:scale-95"
-                title="إخفاء العرض عندك فقط والرجوع للفيديو"
+                title="إخفاء العرض من شاشتك فقط والعودة إلى الفيديو"
               >
                 <EyeOff size={14} />
                 إخفاء

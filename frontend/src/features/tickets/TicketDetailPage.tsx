@@ -104,7 +104,7 @@ export function TicketDetailPage() {
         <EmptyState
           icon={<SearchX size={26} />}
           title="التذكرة غير موجودة"
-          description="ممكن الرابط غير صحيح، أو ما عندك وصول لهذه التذكرة"
+          description="قد يكون الرابط غير صحيح، أو ليست لديك صلاحية الوصول إلى هذه التذكرة"
           action={
             <Button size="sm" variant="secondary" onClick={() => navigate(backTo)}>
               الرجوع للتذاكر
@@ -311,7 +311,7 @@ export function TicketDetailPage() {
         }}
         variant="primary"
         title="تحديد التذكرة كمحلولة"
-        description="يوصل مقدّم الطلب إشعار بالحل، وتُغلق التذكرة تلقائيًا بعد ٤ أيام إذا ما رد. لو تبي تشرح الحل، اكتب رد واختر «تم الحل» بدل هذا الزر."
+        description="يصل مقدّم الطلب إشعار بالحل، وتُغلق التذكرة تلقائيًا بعد ٤ أيام إذا لم يرد. لشرح الحل، اكتب ردًا واختر «تم الحل» بدلًا من هذا الزر."
         confirmLabel="تم الحل"
         loading={statusMutation.isPending}
       />
@@ -329,7 +329,7 @@ export function TicketDetailPage() {
           })
         }
         title="إلغاء التذكرة"
-        description={`سيتم إلغاء التذكرة ${ticket.ticket_number} ولن تقدر ترد عليها بعد الإلغاء. هل أنت متأكد؟`}
+        description={`سيتم إلغاء التذكرة ${ticket.ticket_number} ولن يمكنك الرد عليها بعد الإلغاء. هل أنت متأكد؟`}
         confirmLabel="إلغاء التذكرة"
         loading={cancelMutation.isPending}
         errorMessage={cancelError}
@@ -350,13 +350,13 @@ function ReadOnlyNotice({ ticket, onNewTicket }: { ticket: Ticket; onNewTicket: 
   if (ticket.status === 'closed') {
     text =
       ticket.viewer === 'requester'
-        ? `التذكرة مغلقة وما تقبل ردود. لمتابعة نفس الموضوع افتح تذكرة جديدة واذكر رقم ${ticket.ticket_number} في الوصف.`
+        ? `التذكرة مغلقة ولا تقبل ردودًا. لمتابعة الموضوع نفسه، افتح تذكرة جديدة واذكر الرقم ${ticket.ticket_number} في الوصف.`
         : 'التذكرة مغلقة وللقراءة فقط.'
   } else if (ticket.status === 'cancelled') {
     icon = <Ban size={18} />
     text = 'التذكرة ملغاة وللقراءة فقط.'
   } else {
-    text = 'ما عندك صلاحية الرد على التذاكر.'
+    text = 'ليست لديك صلاحية الرد على التذاكر.'
   }
   return (
     <Card className="flex flex-col items-start gap-3 bg-bg-elevated/50 sm:flex-row sm:items-center sm:justify-between">

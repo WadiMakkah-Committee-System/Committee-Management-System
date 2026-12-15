@@ -43,8 +43,13 @@ export function useMeetingChatHistory(meetingId: string | undefined) {
   })
 }
 
-export function useMeetings() {
-  return useQuery({ queryKey: meetingsKeys.all, queryFn: meetingsApi.fetchMeetings })
+/** بلاغ لجين 2026-12-13: اجتماع جديد ما يظهر إلا بريفرش يدوي — نفس نمط useTasks/refetchIntervalMs بالضبط. */
+export function useMeetings(options?: { refetchIntervalMs?: number }) {
+  return useQuery({
+    queryKey: meetingsKeys.all,
+    queryFn: meetingsApi.fetchMeetings,
+    refetchInterval: options?.refetchIntervalMs,
+  })
 }
 
 /**

@@ -27,6 +27,25 @@ def _is_chair(actor: User, committee: Committee) -> bool:
     return committee.chair_user_id == actor.user_id
 
 
+def _is_secretary(actor: User, committee: Committee) -> bool:
+    """أمين سر اللجنة (2026-12-13): يعرض مهام لجنته ويشارك في محادثاتها (بدون إدارتها)."""
+    return committee.secretary_user_id is not None and committee.secretary_user_id == actor.user_id
+
+
+def _former_assignee_ids(task: Task) -> set[uuid.UUID]:
+    """
+    كل من أُسندت له المهمة سابقًا ولم يعد المكلّف بها (من مسار الإسناد).
+    يحتاج task.assignment_history محمَّلًا (load_task يحمّله).
+    """
+    ids: set[uuid.UUID] = set()
+    for h in task.assignment_history:
+        ids.add(h.to_user_id)
+        if h.from_user_id is not None:
+            ids.add(h.from_user_id)
+    ids.discard(task.assignee_user_id)
+    return ids
+
+
 async def _require_object_scoped_access(
     access: CommitteeAccess,
     committee: Committee,
@@ -35,6 +54,7 @@ async def _require_object_scoped_access(
     message: str,
     own_only_message: str,
     *,
+    for_viewing: bool = False,
     chair_bypass: bool = True,
 ) -> None:
     """
@@ -44,19 +64,28 @@ async def _require_object_scoped_access(
     صاحب نطاق نظام (all/department) غير مقيَّد بهذا الشرط الإضافي إطلاقًا
     بأي الحالتين (أعلى من استثناء الرئيس).
 
+    for_viewing: لفحوص العرض فقط (تفاصيل المهمة ومسارها ومرفقاتها). يسمح أيضًا لـ:
+    - أمين سر اللجنة (2026-12-13): يعرض كل مهام لجنته عشان يشارك في محادثاتها مثل الرئيس.
+    - المكلّف السابق (2026-12-14): يعرض المهمة للاطلاع على محادثته القديمة (للقراءة فقط).
+    بقرار صاحب المشروع. الإدارة (تعديل/حالة/إسناد/مرفقات) تبقى كما هي.
+
     chair_bypass=False (طلب لجين 2026-12-15 — بلاغ: رئيسة اللجنة كانت تقدر
     تحدّث حالة أي مهمة بلجنتها، والمفروض بس المسؤول الفعلي عن المهمة
     تحديدًا، سواء عيّنت الرئيسة نفسها مسؤولة، أو أسندها أمين السر لها):
     يُستخدَم حصريًا من status.update_status — تحديث الحالة مقصور على
     المسؤول الفعلي بالمهمة بغض النظر عن كونه رئيس اللجنة من عدمه. العرض
     (_VIEW_DETAILS) وإدارة المرفقات (_ATTACHMENTS_MANAGE) يبقيان بالسلوك
-    الافتراضي (رئيسة اللجنة تشوف/ترفق على كل مهام لجنتها) — غير متأثرين.
+    الافتراضي (رئيسة اللجنة تشوف/ترفق على كل مهام لجنتها) — غير متأثرين،
+    وكذلك استثناءا أمين السر والمكلّف السابق أعلاه (for_viewing) غير
+    متأثرين بـchair_bypass إطلاقًا (يُرجعان قبل فحص الرئيس بالأسفل).
     """
     actor = access.actor
     if system_scope_allows(actor, committee, code):
         return
     if not await access.has(committee, code):
         raise TaskForbiddenError(message)
+    if for_viewing and (_is_secretary(actor, committee) or actor.user_id in _former_assignee_ids(task)):
+        return
     if not (chair_bypass and _is_chair(actor, committee)) and task.assignee_user_id != actor.user_id:
         raise TaskForbiddenError(own_only_message)
 

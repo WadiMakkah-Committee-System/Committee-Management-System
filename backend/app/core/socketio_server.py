@@ -327,7 +327,7 @@ async def _session_user_and_room(sid: str) -> tuple[User, str] | None:
 async def chat_send(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     body = str((data or {}).get("body", "")).strip()
     if not body:
@@ -347,7 +347,7 @@ async def chat_send(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
             meeting_id,
             user.user_id,
         )
-        return {"ok": False, "error": "تعذر إرسال الرسالة بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر إرسال الرسالة بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
 
     payload = {"message": MeetingChatMessageOut.model_validate(message).model_dump(mode="json")}
     await sio.emit("chat.message", payload, room=_room(meeting_id))
@@ -404,11 +404,11 @@ async def floor_give(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     target_user_id = str((data or {}).get("user_id") or "")
     if not target_user_id:
-        return {"ok": False, "error": "حددي العضو."}
+        return {"ok": False, "error": "يُرجى تحديد العضو."}
     try:
         async with AsyncSessionLocal() as db:
             await meeting_chat_service.require_agenda_manage_access(db, actor=user, meeting_id=uuid.UUID(meeting_id))
@@ -416,7 +416,7 @@ async def floor_give(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
     except Exception:
         logger.exception("floor.give: فشل غير متوقع — meeting_id=%s", meeting_id)
-        return {"ok": False, "error": "تعذر إعطاء الكلمة بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر إعطاء الكلمة بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
     full_name = ""
     try:
         raw = await redis_client.hget(_hands_key(meeting_id), target_user_id)
@@ -434,7 +434,7 @@ async def floor_give(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
 async def agenda_discussing(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     agenda_item_id = (data or {}).get("agenda_item_id")
     title = (data or {}).get("title")
@@ -477,7 +477,7 @@ async def agenda_discussing(sid: str, data: dict[str, Any] | None) -> dict[str, 
             meeting_id,
             user.user_id,
         )
-        return {"ok": False, "error": "تعذر بدء المناقشة بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر بدء المناقشة بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
     payload = {
         "agenda_item_id": agenda_item_id,
         "title": title,
@@ -508,7 +508,7 @@ async def agenda_stop(sid: str, _data: dict[str, Any] | None = None) -> dict[str
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     try:
         async with AsyncSessionLocal() as db:
@@ -517,7 +517,7 @@ async def agenda_stop(sid: str, _data: dict[str, Any] | None = None) -> dict[str
         return {"ok": False, "error": str(exc)}
     except Exception:
         logger.exception("agenda.stop: فشل غير متوقع — meeting_id=%s", meeting_id)
-        return {"ok": False, "error": "تعذر إيقاف المناقشة بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر إيقاف المناقشة بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
     stopped: dict[str, Any] | None = None
     try:
         raw = await redis_client.get(_discussing_key(meeting_id))
@@ -547,7 +547,7 @@ async def captions_set(sid: str, data: dict[str, Any] | None) -> dict[str, Any]:
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     enabled = bool((data or {}).get("enabled"))
     language = str((data or {}).get("language") or "ar-sa")[:20]
@@ -702,7 +702,7 @@ async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str,
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     payload = data or {}
     try:
@@ -721,7 +721,7 @@ async def presentation_start(sid: str, data: dict[str, Any] | None) -> dict[str,
         return {"ok": False, "error": str(exc)}
     except Exception:
         logger.exception("presentation.start: فشل غير متوقع — meeting_id=%s", meeting_id)
-        return {"ok": False, "error": "تعذر بدء العرض بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر بدء العرض بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
     state = {
         "document_id": str(document.document_id),
         "file_name": document.file_name,
@@ -757,7 +757,7 @@ async def presentation_page(sid: str, data: dict[str, Any] | None) -> dict[str, 
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     payload = data or {}
     try:
@@ -772,7 +772,7 @@ async def presentation_page(sid: str, data: dict[str, Any] | None) -> dict[str, 
             state = await _read_presentation(meeting_id)
         except Exception:  # noqa: BLE001
             logger.warning("presentation.page: تعذّر قراءة الحالة من Redis", exc_info=True)
-            return {"ok": False, "error": "تعذر تغيير الصفحة — حاولي مجددًا."}
+            return {"ok": False, "error": "تعذّر تغيير الصفحة — يُرجى المحاولة مجددًا."}
         if state is None or state.get("document_id") != str(payload.get("document_id") or ""):
             return {"ok": False, "error": "انتهى هذا العرض."}
         try:
@@ -781,7 +781,7 @@ async def presentation_page(sid: str, data: dict[str, Any] | None) -> dict[str, 
             return {"ok": False, "error": str(exc)}
         except Exception:
             logger.exception("presentation: فشل غير متوقع بفحص الصلاحية — meeting_id=%s", meeting_id)
-            return {"ok": False, "error": "تعذر تنفيذ الطلب بسبب خطأ بالخادم — حاولي مجددًا."}
+            return {"ok": False, "error": "تعذّر تنفيذ الطلب بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
         if seq is not None and seq <= int(state.get("seq") or 0):
             return {"ok": True}  # تقليب أقدم من الحالي — وصل متأخر.
         state["page"] = page
@@ -805,7 +805,7 @@ async def presentation_stop(sid: str, _data: dict[str, Any] | None = None) -> di
     """
     resolved = await _session_user_and_room(sid)
     if resolved is None:
-        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — أعيدي تحميل الصفحة."}
+        return {"ok": False, "error": "انتهت صلاحية جلسة الاتصال — يُرجى إعادة تحميل الصفحة."}
     user, meeting_id = resolved
     try:
         state = await _read_presentation(meeting_id)
@@ -820,7 +820,7 @@ async def presentation_stop(sid: str, _data: dict[str, Any] | None = None) -> di
         return {"ok": False, "error": str(exc)}
     except Exception:
         logger.exception("presentation: فشل غير متوقع بفحص الصلاحية — meeting_id=%s", meeting_id)
-        return {"ok": False, "error": "تعذر تنفيذ الطلب بسبب خطأ بالخادم — حاولي مجددًا."}
+        return {"ok": False, "error": "تعذّر تنفيذ الطلب بسبب خطأ في الخادم — يُرجى المحاولة مجددًا."}
     async with _presentation_lock(meeting_id):
         try:
             await redis_client.delete(_presentation_key(meeting_id))

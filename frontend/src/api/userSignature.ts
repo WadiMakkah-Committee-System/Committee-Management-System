@@ -32,3 +32,17 @@ export async function saveMySignature(signatureImage: string): Promise<SavedSign
 export async function deleteMySignature(): Promise<void> {
   await apiClient.delete('/users/me/signature')
 }
+
+/**
+ * رفع صورة توقيع وإزالة خلفيتها بالخادم (2026-12-13). ما يحفظ شي: يرجع التوقيع
+ * PNG بخلفية شفافة (data URL) للمعاينة، والحفظ بعدها بـ saveMySignature أو
+ * بالتوقيع على المحضر.
+ */
+export async function cleanSignatureImage(file: File): Promise<string> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await apiClient.post<{ signature_image: string }>('/users/me/signature/clean', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data.signature_image
+}

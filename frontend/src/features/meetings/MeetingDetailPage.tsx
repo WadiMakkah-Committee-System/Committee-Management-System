@@ -75,6 +75,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { MeetingStatusBadge, DecisionStatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { useFilePreview } from '@/hooks/useFilePreview'
+import { fetchMeetingAttachmentBlob } from '@/api/meetings'
 import { MeetingFormModal, type MeetingFormSubmitValues } from './MeetingFormModal'
 import { ExtendMeetingModal } from './ExtendMeetingModal'
 import { AssignExtractedItemModal } from './AssignExtractedItemModal'
@@ -108,6 +110,7 @@ function AttachmentRow({
 }: {
   attachment: MeetingAttachment
   canManage: boolean
+  /** الضغط على الملف: PDF والصور تنفتح بالعارض داخل المنصة (2026-12-13)، وغيرها على الفتح السابق. */
   onOpen: () => void
   onDownload: () => void
   onDeleteRequest: () => void
@@ -195,6 +198,23 @@ export function MeetingDetailPage() {
   const uploadAgendaFilesMutation = useUploadAgendaItemAttachments()
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null)
   const openAttachmentMutation = useOpenMeetingAttachment()
+  const filePreview = useFilePreview()
+
+  // "عرض" (2026-12-13): PDF والصور تنفتح داخل المنصة (يشتغل على الجوال)، وبقية الأنواع تبقى على الفتح السابق.
+  function previewAttachment(a: MeetingAttachment) {
+    if (!meetingId) return
+    filePreview.openPreview({
+      fileName: a.file_name,
+      mimeType: a.mime_type,
+      fileKey: a.document_id,
+      fetchBlob: () => fetchMeetingAttachmentBlob(meetingId, a.document_id).then((r) => r.blob),
+      onDownload: () => downloadAttachmentMutation.mutate({ meetingId, documentId: a.document_id }),
+    })
+  }
+  function openAttachment(a: MeetingAttachment) {
+    if (filePreview.canPreview(a.file_name, a.mime_type)) previewAttachment(a)
+    else openAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
+  }
 
   const [draftTab, setDraftTab] = useState<'transcript' | 'summary'>('transcript')
   const [editOpen, setEditOpen] = useState(false)
@@ -928,7 +948,7 @@ export function MeetingDetailPage() {
                         key={a.document_id}
                         attachment={a}
                         canManage={!!canManage}
-                        onOpen={() => openAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })}
+                        onOpen={() => openAttachment(a)}
                         onDownload={() =>
                           downloadAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
                         }
@@ -1018,9 +1038,7 @@ export function MeetingDetailPage() {
                     key={a.document_id}
                     attachment={a}
                     canManage={!!canManage}
-                    onOpen={() =>
-                      openAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
-                    }
+                    onOpen={() => openAttachment(a)}
                     onDownload={() =>
                       downloadAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
                     }
@@ -1068,9 +1086,7 @@ export function MeetingDetailPage() {
                     key={a.document_id}
                     attachment={a}
                     canManage={!!canManage}
-                    onOpen={() =>
-                      openAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
-                    }
+                    onOpen={() => openAttachment(a)}
                     onDownload={() =>
                       downloadAttachmentMutation.mutate({ meetingId: meetingId!, documentId: a.document_id })
                     }
@@ -1643,6 +1659,8 @@ export function MeetingDetailPage() {
       {roomOpen && meetingId && (
         <MeetingRoom meetingId={meetingId} meetingTitle={meeting.title} onClose={() => setRoomOpen(false)} />
       )}
+
+      {filePreview.modal}
     </div>
   )
 }

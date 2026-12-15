@@ -455,7 +455,7 @@ export function useMeetingRealtime(meetingId: string | undefined) {
     async (body: string): Promise<{ ok: boolean; error?: string }> => {
       const socket = socketRef.current
       if (!socket || !socket.connected) {
-        return { ok: false, error: 'لا يوجد اتصال بقناة الدردشة حاليًا — تحققي من الاتصال وحاولي مجددًا.' }
+        return { ok: false, error: 'لا يوجد اتصال بقناة الدردشة حاليًا — يُرجى التحقق من الاتصال والمحاولة مجددًا.' }
       }
 
       // إصلاح 2026-09-14 (بلاغ لاما الثاني — تظهر "انتهت قناة الاتصال"
@@ -484,7 +484,7 @@ export function useMeetingRealtime(meetingId: string | undefined) {
           | { ok: false; error?: string }
           | undefined
         if (!ack) {
-          return { ok: false, error: 'لم يصل رد من الخادم — حاولي مجددًا.' }
+          return { ok: false, error: 'لم يصل رد من الخادم — يُرجى المحاولة مجددًا.' }
         }
         if (!ack.ok) {
           return { ok: false, error: ack.error || 'تعذر إرسال الرسالة.' }
@@ -502,7 +502,7 @@ export function useMeetingRealtime(meetingId: string | undefined) {
           new Promise<false>((resolve) => setTimeout(() => resolve(false), 1500)),
         ])
         if (confirmedViaBroadcast) return { ok: true }
-        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — تحققي من الاتصال وحاولي مجددًا.' }
+        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — يُرجى التحقق من الاتصال والمحاولة مجددًا.' }
       } finally {
         if (broadcastHandler) socket.off('chat.message', broadcastHandler)
       }
@@ -524,9 +524,9 @@ export function useMeetingRealtime(meetingId: string | undefined) {
       const ack = (await socket.timeout(8000).emitWithAck('floor.give', { user_id: userId })) as
         | { ok: boolean; error?: string }
         | undefined
-      return ack ?? { ok: false, error: 'لم يصل رد من الخادم — حاولي مجددًا.' }
+      return ack ?? { ok: false, error: 'لم يصل رد من الخادم — يُرجى المحاولة مجددًا.' }
     } catch {
-      return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — حاولي مجددًا.' }
+      return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — يُرجى المحاولة مجددًا.' }
     }
   }, [])
 
@@ -539,9 +539,9 @@ export function useMeetingRealtime(meetingId: string | undefined) {
         const ack = (await socket.timeout(8000).emitWithAck('captions.set', { enabled, language })) as
           | { ok: boolean; error?: string }
           | undefined
-        return ack ?? { ok: false, error: 'لم يصل رد من الخادم — حاولي مجددًا.' }
+        return ack ?? { ok: false, error: 'لم يصل رد من الخادم — يُرجى المحاولة مجددًا.' }
       } catch {
-        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — حاولي مجددًا.' }
+        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — يُرجى المحاولة مجددًا.' }
       }
     },
     [],
@@ -555,9 +555,9 @@ export function useMeetingRealtime(meetingId: string | undefined) {
       const ack = (await socket.timeout(8000).emitWithAck('agenda.stop', {})) as
         | { ok: boolean; error?: string }
         | undefined
-      return ack ?? { ok: false, error: 'لم يصل رد من الخادم — حاولي مجددًا.' }
+      return ack ?? { ok: false, error: 'لم يصل رد من الخادم — يُرجى المحاولة مجددًا.' }
     } catch {
-      return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — حاولي مجددًا.' }
+      return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — يُرجى المحاولة مجددًا.' }
     }
   }, [])
 
@@ -566,7 +566,7 @@ export function useMeetingRealtime(meetingId: string | undefined) {
     async (agendaItemId: string, title: string, durationSeconds?: number | null): Promise<{ ok: boolean; error?: string }> => {
       const socket = socketRef.current
       if (!socket || !socket.connected) {
-        return { ok: false, error: 'لا يوجد اتصال بقناة الاجتماع حاليًا — تحققي من الاتصال وحاولي مجددًا.' }
+        return { ok: false, error: 'لا يوجد اتصال بقناة الاجتماع حاليًا — يُرجى التحقق من الاتصال والمحاولة مجددًا.' }
       }
       try {
         const ack = (await socket
@@ -579,12 +579,12 @@ export function useMeetingRealtime(meetingId: string | undefined) {
           | { ok: true }
           | { ok: false; error?: string }
           | undefined
-        if (!ack) return { ok: false, error: 'لم يصل رد من الخادم — حاولي مجددًا.' }
+        if (!ack) return { ok: false, error: 'لم يصل رد من الخادم — يُرجى المحاولة مجددًا.' }
         if (!ack.ok) return { ok: false, error: ack.error || 'تعذر بدء المناقشة.' }
         return { ok: true }
       } catch (err) {
         console.error('[useMeetingRealtime] agenda.discussing: لم يصل رد (timeout/خطأ اتصال)', err)
-        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — تحققي من الاتصال وحاولي مجددًا.' }
+        return { ok: false, error: 'انتهت مهلة انتظار رد الخادم — يُرجى التحقق من الاتصال والمحاولة مجددًا.' }
       }
     },
     [],

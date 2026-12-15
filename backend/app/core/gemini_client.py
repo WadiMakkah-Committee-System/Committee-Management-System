@@ -487,14 +487,14 @@ async def summarize_catch_up(*, meeting_title: str, minutes: int, transcript: st
             client, api_key, prompt=prompt, response_schema=_CATCH_UP_RESPONSE_SCHEMA
         )
     if response.status_code >= 400:
-        raise GeminiError(f"فشل استدعاء Gemini لملخص وش فاتني: {response.status_code} — {response.text[:300]}")
+        raise GeminiError(f"فشل استدعاء Gemini لملخص ما فاتك: {response.status_code} — {response.text[:300]}")
     try:
         points = json.loads(response.json()["candidates"][0]["content"]["parts"][0]["text"])["points"]
     except (KeyError, IndexError, json.JSONDecodeError) as exc:
         raise GeminiError("استجابة Gemini لا تطابق الشكل المتوقع") from exc
     clean = [p.strip() for p in points if isinstance(p, str) and p.strip()]
     if not clean:
-        raise GeminiError("استجابة Gemini فاضية")
+        raise GeminiError("استجابة Gemini فارغة")
     return "\n".join(f"• {p}" for p in clean)
 
 
@@ -804,7 +804,7 @@ async def answer_from_documents(
             client, api_key, prompt=prompt, response_schema=_DOCUMENT_CHAT_RESPONSE_SCHEMA
         )
     if response.status_code >= 400:
-        raise GeminiError(f"فشل استدعاء Gemini لشات الوثائق: {response.status_code} — {response.text[:300]}")
+        raise GeminiError(f"فشل استدعاء Gemini لمحادثة الوثائق: {response.status_code} — {response.text[:300]}")
 
     body = response.json()
     try:
@@ -813,7 +813,7 @@ async def answer_from_documents(
         answer = parsed["answer"]
         used_document_ids = parsed["used_document_ids"]
     except (KeyError, IndexError, json.JSONDecodeError) as exc:
-        raise GeminiError("استجابة Gemini لشات الوثائق لا تطابق الشكل المتوقع") from exc
+        raise GeminiError("استجابة Gemini لمحادثة الوثائق لا تطابق الشكل المتوقع") from exc
 
     if not isinstance(used_document_ids, list):
         used_document_ids = []

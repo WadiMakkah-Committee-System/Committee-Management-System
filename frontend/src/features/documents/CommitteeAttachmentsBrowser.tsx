@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ClipboardList,
   Download,
+  Eye,
   FileText,
   FolderOpen,
   Gavel,
@@ -22,6 +23,9 @@ import { Spinner } from '@/components/ui/Spinner'
 import { useToast } from '@/components/ui/Toast'
 import { fetchDecisionAttachmentBlob } from '@/api/decisions'
 import { fetchTaskAttachmentBlob } from '@/api/tasks'
+import { fetchMeetingAttachmentBlob } from '@/api/meetings'
+import { fetchMinutesPdfBlob } from '@/api/committeeAttachments'
+import { useFilePreview } from '@/hooks/useFilePreview'
 import {
   useAttachmentCommitteeDecisions,
   useAttachmentCommitteeGovTasks,
@@ -116,7 +120,7 @@ export function CommitteeAttachmentsBrowser() {
   const selectedItemTitle = meeting?.title ?? task?.title ?? decision?.title ?? null
 
   const crumbs: { label: string; onClick?: () => void }[] = [
-    { label: 'لجاني', onClick: committee ? resetToCommittee : undefined },
+    { label: 'اللجان', onClick: committee ? resetToCommittee : undefined },
   ]
   if (committee) {
     crumbs.push({ label: committee.name, onClick: section ? resetToSection : undefined })
@@ -245,7 +249,7 @@ function CommitteesLevel({ onSelect }: { onSelect: (c: CommitteeAttachmentsCommi
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Users2 size={26} />} title="لا توجد لجان" description="اللجان اللي أنت عضو فيها بتظهر هنا" />
+      <EmptyState icon={<Users2 size={26} />} title="لا توجد لجان" description="تظهر هنا اللجان التي أنت عضو فيها" />
     )
   }
 
@@ -334,7 +338,7 @@ function MeetingsLevel({
       <EmptyState
         icon={<CalendarDays size={26} />}
         title="لا توجد اجتماعات"
-        description="ما فيه اجتماعات لهذي اللجنة بعد"
+        description="لا توجد اجتماعات لهذه اللجنة حتى الآن"
       />
     )
   }
@@ -381,7 +385,7 @@ function TasksLevel({
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => coreTasks.refetch()} />
   if (merged.length === 0) {
-    return <EmptyState icon={<ListTodo size={26} />} title="لا توجد مهام" description="ما فيه مهام لهذي اللجنة بعد" />
+    return <EmptyState icon={<ListTodo size={26} />} title="لا توجد مهام" description="لا توجد مهام لهذه اللجنة حتى الآن" />
   }
   return (
     <LevelGrid>
@@ -411,7 +415,7 @@ function DecisionsLevel({
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
-    return <EmptyState icon={<Gavel size={26} />} title="لا توجد قرارات" description="ما فيه قرارات لهذي اللجنة بعد" />
+    return <EmptyState icon={<Gavel size={26} />} title="لا توجد قرارات" description="لا توجد قرارات لهذه اللجنة حتى الآن" />
   }
   return (
     <LevelGrid>
@@ -436,6 +440,7 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
   const downloadMutation = useDownloadMeetingAttachment()
   const openMutation = useOpenMeetingAttachment()
   const minutesMutation = useDownloadMinutesPdf()
+  const filePreview = useFilePreview()
 
   const groups = useMemo(() => {
     const general: CommitteeAttachmentsBundleFile[] = []
@@ -459,37 +464,51 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
   if (isError || !data) return <ErrorState onRetry={() => refetch()} />
 
   const onError = (err: unknown) => showToast(extractErrorMessage(err), 'error')
-  const fileRow = (file: CommitteeAttachmentsBundleFile) => (
-    <li
-      key={file.document_id}
-      className="flex items-center justify-between gap-3 border-b border-border-default py-2 last:border-0"
-    >
-      <button
-        type="button"
-        onClick={() => openMutation.mutate({ meetingId, documentId: file.document_id }, { onError })}
-        className="flex min-w-0 flex-1 items-center gap-2 text-start"
-        title="فتح المرفق"
+  // "عرض" (2026-12-13): PDF والصور داخل المنصة، وبقية الأنواع على الفتح السابق.
+  const previewFile = (file: CommitteeAttachmentsBundleFile) =>
+    filePreview.openPreview({
+      fileName: file.file_name,
+      mimeType: file.mime_type,
+      fileKey: file.document_id,
+      fetchBlob: () => fetchMeetingAttachmentBlob(meetingId, file.document_id).then((r) => r.blob),
+      onDownload: () => downloadMutation.mutate({ meetingId, documentId: file.document_id }, { onError }),
+    })
+  const fileRow = (file: CommitteeAttachmentsBundleFile) => {
+    const previewable = filePreview.canPreview(file.file_name, file.mime_type)
+    return (
+      <li
+        key={file.document_id}
+        className="flex items-center justify-between gap-3 border-b border-border-default py-2 last:border-0"
       >
-        <FileText size={14} className="shrink-0 text-text-muted" />
-        <div className="min-w-0">
-          <p className="truncate text-sm text-text-primary hover:underline">{file.file_name}</p>
-          <p className="text-[11px] text-text-muted">
-            {file.kind === 'presentation' ? 'عرض تقديمي · ' : ''}
-            {formatFileSize(file.file_size_bytes)} · {file.uploaded_by.first_name} {file.uploaded_by.last_name}
-          </p>
-        </div>
-      </button>
-      <button
-        type="button"
-        onClick={() => downloadMutation.mutate({ meetingId, documentId: file.document_id }, { onError })}
-        className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
-        aria-label="تحميل المرفق"
-        title="تحميل"
-      >
-        <Download size={14} />
-      </button>
-    </li>
-  )
+        <button
+          type="button"
+          onClick={() =>
+            previewable ? previewFile(file) : openMutation.mutate({ meetingId, documentId: file.document_id }, { onError })
+          }
+          className="flex min-w-0 flex-1 items-center gap-2 text-start"
+          title="فتح المرفق"
+        >
+          <FileText size={14} className="shrink-0 text-text-muted" />
+          <div className="min-w-0">
+            <p className="truncate text-sm text-text-primary hover:underline">{file.file_name}</p>
+            <p className="text-[11px] text-text-muted">
+              {file.kind === 'presentation' ? 'عرض تقديمي · ' : ''}
+              {formatFileSize(file.file_size_bytes)} · {file.uploaded_by.first_name} {file.uploaded_by.last_name}
+            </p>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => downloadMutation.mutate({ meetingId, documentId: file.document_id }, { onError })}
+          className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+          aria-label="تحميل المرفق"
+          title="تحميل"
+        >
+          <Download size={14} />
+        </button>
+      </li>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -509,6 +528,24 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
           {data.minutes_available && (
             <button
               type="button"
+              onClick={() =>
+                filePreview.openPreview({
+                  fileName: `محضر ${data.title}`,
+                  mimeType: 'application/pdf',
+                  fileKey: `minutes-${meetingId}`,
+                  fetchBlob: () => fetchMinutesPdfBlob(meetingId).then((r) => r.blob),
+                  onDownload: () => minutesMutation.mutate(meetingId, { onError }),
+                })
+              }
+              className="flex items-center gap-1.5 rounded-sm border border-border-default px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-elevated"
+            >
+              <Eye size={13} />
+              عرض المحضر
+            </button>
+          )}
+          {data.minutes_available && (
+            <button
+              type="button"
               onClick={() => minutesMutation.mutate(meetingId, { onError })}
               disabled={minutesMutation.isPending}
               className="flex items-center gap-1.5 rounded-sm bg-brand-primary px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
@@ -525,7 +562,7 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
           <EmptyState
             icon={<Paperclip size={26} />}
             title="لا توجد مرفقات"
-            description="ما فيه ملفات مرفوعة لهذا الاجتماع"
+            description="لا توجد ملفات مرفوعة لهذا الاجتماع"
           />
         ) : (
           <>
@@ -546,6 +583,7 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
             ))}
           </>
         ))}
+      {filePreview.modal}
     </div>
   )
 }
@@ -558,24 +596,27 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
 function AttachmentFileRow({
   file,
   onDownload,
+  onOpen,
 }: {
   file: TaskAttachment | DecisionAttachment
   onDownload: () => void
+  /** الضغط على الملف (2026-12-13): PDF والصور تنفتح بالعارض، وغيرها تنزل. */
+  onOpen: () => void
 }) {
   return (
     <li
       key={file.document_id}
       className="flex items-center justify-between gap-3 border-b border-border-default py-2 last:border-0"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-start" title="فتح المرفق">
         <FileText size={14} className="shrink-0 text-text-muted" />
         <div className="min-w-0">
-          <p className="truncate text-sm text-text-primary">{file.title}</p>
+          <p className="truncate text-sm text-text-primary hover:underline">{file.title}</p>
           <p className="text-[11px] text-text-muted">
             {formatFileSize(file.file_size_bytes)} · {file.uploaded_by.first_name} {file.uploaded_by.last_name}
           </p>
         </div>
-      </div>
+      </button>
       <button
         type="button"
         onClick={onDownload}
@@ -601,12 +642,13 @@ function TaskBundleLevel({ task }: { task: CommitteeAttachmentsAnyTask }) {
 function CoreTaskBundleLevel({ taskId }: { taskId: string }) {
   const { showToast } = useToast()
   const { data, isLoading, isError, refetch } = useTaskAttachments(taskId)
+  const filePreview = useFilePreview()
 
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذي المهمة" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذه المهمة" />
     )
   }
 
@@ -629,9 +671,25 @@ function CoreTaskBundleLevel({ taskId }: { taskId: string }) {
       <h3 className="text-sm font-bold text-text-secondary">مرفقات المهمة</h3>
       <ul>
         {data.map((file) => (
-          <AttachmentFileRow key={file.document_id} file={file} onDownload={() => handleDownload(file.document_id)} />
+          <AttachmentFileRow
+            key={file.document_id}
+            file={file}
+            onDownload={() => handleDownload(file.document_id)}
+            onOpen={() =>
+              filePreview.canPreview(file.file_name, file.mime_type)
+                ? filePreview.openPreview({
+                    fileName: file.file_name,
+                    mimeType: file.mime_type,
+                    fileKey: file.document_id,
+                    fetchBlob: () => fetchTaskAttachmentBlob(taskId, file.document_id).then((r) => r.blob),
+                    onDownload: () => void handleDownload(file.document_id),
+                  })
+                : void handleDownload(file.document_id)
+            }
+          />
         ))}
       </ul>
+      {filePreview.modal}
     </Card>
   )
 }
@@ -639,12 +697,13 @@ function CoreTaskBundleLevel({ taskId }: { taskId: string }) {
 function GovTaskBundleLevel({ taskId }: { taskId: string }) {
   const { showToast } = useToast()
   const { data, isLoading, isError, refetch } = useGovTask(taskId)
+  const filePreview = useFilePreview()
 
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.attachments.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذي المهمة" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذه المهمة" />
     )
   }
 
@@ -671,16 +730,31 @@ function GovTaskBundleLevel({ taskId }: { taskId: string }) {
             key={file.attachment_id}
             className="flex items-center justify-between gap-3 border-b border-border-default py-2 last:border-0"
           >
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                filePreview.canPreview(file.file_name, file.mime_type)
+                  ? filePreview.openPreview({
+                      fileName: file.file_name,
+                      mimeType: file.mime_type,
+                      fileKey: file.attachment_id,
+                      fetchBlob: () => fetchGovTaskAttachmentBlob(taskId, file.attachment_id),
+                      onDownload: () => void handleDownload(file.attachment_id, file.file_name),
+                    })
+                  : void handleDownload(file.attachment_id, file.file_name)
+              }
+              className="flex min-w-0 flex-1 items-center gap-2 text-start"
+              title="فتح المرفق"
+            >
               <FileText size={14} className="shrink-0 text-text-muted" />
               <div className="min-w-0">
-                <p className="truncate text-sm text-text-primary">{file.file_name}</p>
+                <p className="truncate text-sm text-text-primary hover:underline">{file.file_name}</p>
                 <p className="text-[11px] text-text-muted">
                   {formatFileSize(file.size_bytes)}
                   {file.uploaded_by_name ? ` · ${file.uploaded_by_name}` : ''}
                 </p>
               </div>
-            </div>
+            </button>
             <button
               type="button"
               onClick={() => handleDownload(file.attachment_id, file.file_name)}
@@ -692,6 +766,7 @@ function GovTaskBundleLevel({ taskId }: { taskId: string }) {
           </li>
         ))}
       </ul>
+      {filePreview.modal}
     </Card>
   )
 }
@@ -699,12 +774,13 @@ function GovTaskBundleLevel({ taskId }: { taskId: string }) {
 function DecisionBundleLevel({ decisionId }: { decisionId: string }) {
   const { showToast } = useToast()
   const { data, isLoading, isError, refetch } = useDecisionAttachments(decisionId)
+  const filePreview = useFilePreview()
 
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذا القرار" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذا القرار" />
     )
   }
 
@@ -727,9 +803,25 @@ function DecisionBundleLevel({ decisionId }: { decisionId: string }) {
       <h3 className="text-sm font-bold text-text-secondary">مرفقات القرار</h3>
       <ul>
         {data.map((file) => (
-          <AttachmentFileRow key={file.document_id} file={file} onDownload={() => handleDownload(file.document_id)} />
+          <AttachmentFileRow
+            key={file.document_id}
+            file={file}
+            onDownload={() => handleDownload(file.document_id)}
+            onOpen={() =>
+              filePreview.canPreview(file.file_name, file.mime_type)
+                ? filePreview.openPreview({
+                    fileName: file.file_name,
+                    mimeType: file.mime_type,
+                    fileKey: file.document_id,
+                    fetchBlob: () => fetchDecisionAttachmentBlob(decisionId, file.document_id).then((r) => r.blob),
+                    onDownload: () => void handleDownload(file.document_id),
+                  })
+                : void handleDownload(file.document_id)
+            }
+          />
         ))}
       </ul>
+      {filePreview.modal}
     </Card>
   )
 }

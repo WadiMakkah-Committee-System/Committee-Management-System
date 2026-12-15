@@ -32,7 +32,7 @@ from app.models.user_department_role import UserDepartmentRole
 from app.services import audit_service, user_assignment_service
 
 _MULTI_DEPARTMENT_MEMBER_ERROR = (
-    "«{name}» مرتبط بأكثر من إدارة — أضيفي له هذه الإدارة من صفحة المستخدم (الإدارات والأدوار)"
+    "«{name}» مرتبط بأكثر من إدارة — يُرجى إضافة هذه الإدارة له من صفحة المستخدم (الإدارات والأدوار)"
 )
 
 

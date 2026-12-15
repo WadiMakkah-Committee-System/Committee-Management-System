@@ -98,6 +98,16 @@ export async function addGovTaskReply(taskId: string, body: string): Promise<Gov
   return data
 }
 
+export async function editGovTaskReply(taskId: string, replyId: string, body: string): Promise<GovTaskDetail> {
+  const { data } = await apiClient.patch<GovTaskDetail>(`${BASE}/tasks/${taskId}/replies/${replyId}`, { body })
+  return data
+}
+
+export async function deleteGovTaskReply(taskId: string, replyId: string): Promise<GovTaskDetail> {
+  const { data } = await apiClient.delete<GovTaskDetail>(`${BASE}/tasks/${taskId}/replies/${replyId}`)
+  return data
+}
+
 export async function uploadGovTaskAttachment(taskId: string, file: File): Promise<GovTaskAttachment> {
   const form = new FormData()
   form.append('file', file)
@@ -159,6 +169,16 @@ export async function addAssignmentReply(assignmentId: string, body: string, fil
   if (body.trim()) form.append('body', body)
   files.forEach((f) => form.append('files', f))
   const { data } = await apiClient.post<GovDecisionAssignmentDetail>(`${ASG}/${assignmentId}/replies`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+/** مرفق مباشر للإسناد بلا رد (طلب لجين 2026-12-08 — نفس رفع مرفق مهمة الجهة). */
+export async function addAssignmentAttachment(assignmentId: string, file: File): Promise<GovDecisionAssignmentDetail> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await apiClient.post<GovDecisionAssignmentDetail>(`${ASG}/${assignmentId}/attachments`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return data

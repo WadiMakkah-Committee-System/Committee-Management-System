@@ -8,16 +8,18 @@
   (لا يوجد أي مسار يقرأ توقيع مستخدم آخر).
 - حسابات الضيوف: 403.
 
-المسؤولية: تحويل الطلبات لـuser_signature_service وترجمة أخطائها.
+المسؤولية: تحويل الطلبات لـuser_signature_service وترجمة أخطائها، وتنظيف صورة
+توقيع مرفوعة (signature_image_service — 2026-12-13).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import CurrentUser
 from app.db.session import get_db
-from app.schemas.user_signature import SavedSignatureIn, SavedSignatureOut
-from app.services import user_signature_service
+from app.schemas.user_signature import SavedSignatureIn, SavedSignatureOut, SignatureCleanOut
+from app.services import signature_image_service, user_signature_service
 
 router = APIRouter(prefix="/users/me/signature", tags=["Users"])
 
@@ -76,3 +78,28 @@ async def delete_my_saved_signature(current_user: CurrentUser, db: AsyncSession 
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="لا يوجد توقيع محفوظ")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/clean", response_model=SignatureCleanOut)
+async def clean_uploaded_signature(current_user: CurrentUser, file: UploadFile = File(...)) -> SignatureCleanOut:
+    """
+    POST /users/me/signature/clean — رفع صورة توقيع (صورة جوال أو سكانر) وإزالة
+    خلفيتها (طلب صاحب المشروع 2026-12-13).
+
+    - Authentication: مستخدم مسجّل. Authorization: أي مستخدم غير ضيف (نفس "توقيعي").
+    - Validation: PNG/JPG/WEBP حقيقية، حتى 10 ميجابايت، وفيها توقيع واضح على ورق فاتح.
+    - 200: التوقيع PNG بخلفية شفافة (data URL) للمعاينة. ما يُحفظ هنا: الحفظ يمر
+      بـ PUT /users/me/signature أو التوقيع على المحضر بعد اعتماد المستخدم.
+    - 400: الملف مو صورة صالحة، أو كبير، أو ما فيه توقيع واضح. 403: حساب ضيف.
+    - التأثيرات الجانبية: لا شيء (معالجة بالذاكرة). المعالجة بخيط منفصل عشان ما
+      توقف باقي الطلبات.
+    """
+    if current_user.is_guest:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="حسابات الضيوف لا تملك توقيعًا محفوظًا")
+    # قراءة بحد أقصى (+1 لاكتشاف التجاوز) بدل تحميل ملف ضخم كامل بالذاكرة.
+    content = await file.read(signature_image_service.MAX_UPLOAD_BYTES + 1)
+    try:
+        image = await run_in_threadpool(signature_image_service.clean_signature_image, content)
+    except signature_image_service.SignatureImageError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return SignatureCleanOut(signature_image=image)

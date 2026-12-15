@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as signatureApi from '@/api/userSignature'
 
-/** مفتاح الـcache — نفسه يُبطَل من useSignMinutes عند "احفظه للمرات الجاية". */
+/** مفتاح الـcache — نفسه يُبطَل من useSignMinutes عند "حفظ هذا التوقيع لاستخدامه لاحقًا". */
 export const mySignatureKey = ['users', 'me', 'signature'] as const
 
 /**

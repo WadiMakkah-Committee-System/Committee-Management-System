@@ -9,6 +9,7 @@ import type {
   GovDecisionAssignPayload,
   GovSharePayload,
   GovTaskCreatePayload,
+  GovTaskDetail,
   GovTaskStatus,
   GovEntityCreatePayload,
   GovEntityUpdatePayload,
@@ -81,8 +82,18 @@ export const govTaskKeys = {
   detail: (id: string) => ['governance', 'tasks', 'detail', id] as const,
 }
 
-export function useGovTasks() {
-  return useQuery({ queryKey: govTaskKeys.list, queryFn: api.fetchGovTasks })
+/**
+ * بلاغ لجين 2026-12-13: مهمة جديدة يسندها مجلس الإدارة للجنتها ما تظهر
+ * إلا بتحديث الصفحة يدويًا. نفس نمط useGovTask/refetchIntervalMs بالضبط —
+ * اختياري حتى لا يتأثر أي استدعاء آخر بلا الخيار (EntityTasksSection.tsx
+ * يفعّله أثناء بقاء صفحة المهام مفتوحة فقط).
+ */
+export function useGovTasks(options?: { refetchIntervalMs?: number }) {
+  return useQuery({
+    queryKey: govTaskKeys.list,
+    queryFn: api.fetchGovTasks,
+    refetchInterval: options?.refetchIntervalMs,
+  })
 }
 
 export function useGovAssignOptions() {
@@ -147,6 +158,28 @@ export function useUploadGovTaskAttachment(taskId: string) {
   return useMutation({ mutationFn: (file: File) => api.uploadGovTaskAttachment(taskId, file), onSuccess: invalidate })
 }
 
+/** نفس useAssignmentWriter بوحدة القرارات بالضبط — يحدّث الكاش فورًا بدل انتظار إعادة الجلب. */
+function useGovTaskWriter(taskId: string) {
+  const queryClient = useQueryClient()
+  return (detail: GovTaskDetail) => {
+    queryClient.setQueryData(govTaskKeys.detail(taskId), detail)
+    queryClient.invalidateQueries({ queryKey: govTaskKeys.list })
+  }
+}
+
+export function useEditGovTaskReply(taskId: string) {
+  const write = useGovTaskWriter(taskId)
+  return useMutation({
+    mutationFn: ({ replyId, body }: { replyId: string; body: string }) => api.editGovTaskReply(taskId, replyId, body),
+    onSuccess: write,
+  })
+}
+
+export function useDeleteGovTaskReply(taskId: string) {
+  const write = useGovTaskWriter(taskId)
+  return useMutation({ mutationFn: (replyId: string) => api.deleteGovTaskReply(taskId, replyId), onSuccess: write })
+}
+
 // ------------------------------------------------------------ إسناد القرارات وتعميمها (g0004)
 
 export const govDecisionKeys = {
@@ -171,8 +204,17 @@ export function useMeetingDecisions(committeeId?: string, enabled = true) {
   })
 }
 
-export function useDecisionAssignments() {
-  return useQuery({ queryKey: govDecisionKeys.list, queryFn: api.fetchDecisionAssignments })
+/**
+ * بلاغ لجين 2026-12-13: قرار جديد يُسند للجنة ما يظهر إلا بريفرش يدوي —
+ * نفس نمط useGovTasks/refetchIntervalMs بالضبط (اختياري، لا يؤثر على أي
+ * استدعاء آخر بلا الخيار).
+ */
+export function useDecisionAssignments(options?: { refetchIntervalMs?: number }) {
+  return useQuery({
+    queryKey: govDecisionKeys.list,
+    queryFn: api.fetchDecisionAssignments,
+    refetchInterval: options?.refetchIntervalMs,
+  })
 }
 
 export function useMyDecisionShares() {
@@ -246,6 +288,14 @@ export function useAddAssignmentReply(assignmentId: string) {
   const write = useAssignmentWriter(assignmentId)
   return useMutation({
     mutationFn: ({ body, files }: { body: string; files: File[] }) => api.addAssignmentReply(assignmentId, body, files),
+    onSuccess: write,
+  })
+}
+
+export function useAddAssignmentAttachment(assignmentId: string) {
+  const write = useAssignmentWriter(assignmentId)
+  return useMutation({
+    mutationFn: (file: File) => api.addAssignmentAttachment(assignmentId, file),
     onSuccess: write,
   })
 }

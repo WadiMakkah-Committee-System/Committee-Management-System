@@ -47,11 +47,13 @@ import {
   isTaskOverdue,
 } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { useFilePreview } from '@/hooks/useFilePreview'
 import { TaskFormModal, type TaskFormSubmitValues } from './TaskFormModal'
 import { TaskPipeline } from './TaskPipeline'
+import { TaskConversation } from './TaskConversation'
 import { cn, extractErrorMessage, formatDate, formatDateTime, getInitials } from '@/lib/utils'
 import { fetchTaskAttachmentBlob } from '@/api/tasks'
-import type { TaskActivityEntry, TaskStatus } from '@/types'
+import type { TaskActivityEntry, TaskAttachment, TaskStatus } from '@/types'
 
 const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'todo', label: 'لم تبدأ' },
@@ -106,6 +108,7 @@ export function TaskDetailPage() {
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const filePreview = useFilePreview()
 
   const isChair = !!committee && committee.chair_user_id === user?.user_id
   const isAssignee = !!task && task.assignee.user_id === user?.user_id
@@ -128,7 +131,47 @@ export function TaskDetailPage() {
   // (راجعي task_service.attachments._require_object_scoped_access).
   const canManageAttachments = isChair || isAssignee
 
+  // محادثات المهمة (0055): رئيس اللجنة وأمين سرها والمكلّف بالمهمة فقط، بقرار صاحب
+  // المشروع (باقي الأعضاء ما يشوفونها). لكل مكلّف محادثته (2026-12-14)، والمكلّف
+  // السابق يقرأ محادثته القديمة. الخادم يفحص نفس الشروط.
+  const isSecretary = !!committee && !!user && committee.secretary_user_id === user.user_id
+  const isFormerAssignee =
+    !!task &&
+    !!user &&
+    !isAssignee &&
+    task.assignment_history.some((h) => h.to_user.user_id === user.user_id || h.from_user?.user_id === user.user_id)
+  const canChat = isChair || isSecretary || isAssignee || isFormerAssignee
+
   const isLocked = task?.status === 'completed'
+
+  function openAttachment(a: TaskAttachment) {
+    if (taskId && filePreview.canPreview(a.file_name, a.mime_type)) {
+      filePreview.openPreview({
+        fileName: a.file_name,
+        mimeType: a.mime_type,
+        fileKey: a.document_id,
+        fetchBlob: () => fetchTaskAttachmentBlob(taskId, a.document_id).then((r) => r.blob),
+        onDownload: () => void downloadAttachment(a.document_id),
+      })
+    } else {
+      void downloadAttachment(a.document_id)
+    }
+  }
+
+  async function downloadAttachment(documentId: string) {
+    if (!taskId) return
+    try {
+      const { blob, fileName } = await fetchTaskAttachmentBlob(taskId, documentId)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error')
+    }
+  }
 
   if (isLoading) {
     return (
@@ -388,20 +431,21 @@ export function TaskDetailPage() {
           <ul className="mt-3 flex flex-col gap-2">
             {attachments?.map((a) => (
               <li key={a.document_id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="truncate">{a.title}</span>
+                {/* الضغط على الملف يفتحه على طول (2026-12-13): PDF والصور بالعارض، وغيرها تنزل. */}
+                <button
+                  type="button"
+                  onClick={() => openAttachment(a)}
+                  className="min-w-0 truncate text-start hover:text-brand-primary hover:underline"
+                  title={a.file_name}
+                >
+                  {a.title}
+                </button>
                 <div className="flex shrink-0 items-center gap-3">
                   <a
                     href="#"
-                    onClick={async (e) => {
+                    onClick={(e) => {
                       e.preventDefault()
-                      if (!taskId) return
-                      const { blob, fileName } = await fetchTaskAttachmentBlob(taskId, a.document_id)
-                      const url = URL.createObjectURL(blob)
-                      const link = document.createElement('a')
-                      link.href = url
-                      link.download = fileName
-                      link.click()
-                      URL.revokeObjectURL(url)
+                      void downloadAttachment(a.document_id)
                     }}
                     className="flex items-center gap-1 text-xs text-brand-primary hover:underline"
                   >
@@ -442,6 +486,8 @@ export function TaskDetailPage() {
           )}
         </Card>
       ) : null}
+
+      {canChat && taskId && <TaskConversation taskId={taskId} />}
 
       {/* فتحة للوحدات (المرحلة 0): فارغة ما لم تُفعَّل وحدة تملؤها */}
       <Slot name="tasks.detail.extra" context={{ taskId }} />
@@ -605,6 +651,8 @@ export function TaskDetailPage() {
         confirmLabel="تأكيد الإكمال"
         loading={statusMutation.isPending}
       />
+
+      {filePreview.modal}
     </motion.div>
   )
 }

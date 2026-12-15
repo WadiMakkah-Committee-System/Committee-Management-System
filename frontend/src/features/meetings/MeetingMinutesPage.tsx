@@ -480,7 +480,7 @@ export function MeetingMinutesPage() {
           </div>
           <p className="text-sm font-semibold text-text-primary">محضر الاجتماع غير متاح بعد</p>
           <p className="max-w-sm text-sm text-text-secondary">
-            يُتاح إعداد محضر الاجتماع بعد انتهائه (FR-MIN-001). عودي إلى هذه الصفحة بعد اكتمال الاجتماع.
+            يُتاح إعداد محضر الاجتماع بعد انتهائه (FR-MIN-001). يُرجى العودة إلى هذه الصفحة بعد اكتمال الاجتماع.
           </p>
           <Button variant="secondary" onClick={() => navigate(`/meetings/${meetingId}`)}>
             العودة إلى الاجتماع
@@ -491,7 +491,7 @@ export function MeetingMinutesPage() {
     if (status === 403) {
       return (
         <ErrorState
-          title="لا تملكين صلاحية عرض هذا المحضر"
+          title="ليست لديك صلاحية عرض هذا المحضر"
           description="تحتاج صلاحية minutes.view أو عضوية فعلية بلجنة هذا الاجتماع"
         />
       )
@@ -1064,8 +1064,7 @@ export function MeetingMinutesPage() {
               <Card className="lg:col-span-2">
                 <h3 className="text-sm font-semibold text-text-primary">مراجعة المحضر قبل الاعتماد (اختيارية)</h3>
                 <p className="mt-1 text-xs text-text-muted">
-                  المراجعة اختيارية — من لديه صلاحية المراجعة يقدر يسجّل رأيه وملاحظاته على المحضر، ورئيس
-                  اللجنة يقدر يعتمد المحضر في أي وقت دون انتظار أي مراجعة.
+                  المراجعة اختيارية — يمكن لمن لديه صلاحية المراجعة تسجيل رأيه وملاحظاته على المحضر، ويمكن لرئيس اللجنة اعتماد المحضر في أي وقت دون انتظار المراجعة.
                 </p>
 
                 {minutes.stage === 'none' || !minutes.template_id ? (
@@ -1166,7 +1165,7 @@ export function MeetingMinutesPage() {
                   <div>
                     <h3 className="text-sm font-semibold text-text-primary">اعتماد المحضر</h3>
                     <p className="mt-1 text-xs text-text-muted">
-                      رئيس اللجنة يقدر يعتمد المحضر في أي وقت — المراجعة اختيارية (
+                      يمكن لرئيس اللجنة اعتماد المحضر في أي وقت — المراجعة اختيارية (
                       {minutes.reviewers.filter((r) => r.status === 'approved').length} موافقة من{' '}
                       {minutes.reviewers.length} مراجعة مسجَّلة حتى الآن).
                     </p>

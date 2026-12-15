@@ -31,7 +31,7 @@ export function LobbyPanel({
     try {
       await action()
     } catch {
-      showToast('ما تملك صلاحية السماح بالدخول — يسمح بها منظّم الاجتماع أو رئيس اللجنة', 'error')
+      showToast('ليست لديك صلاحية السماح بالدخول — يملكها منظّم الاجتماع أو رئيس اللجنة', 'error')
     } finally {
       setBusyKey(null)
     }
@@ -61,7 +61,7 @@ export function LobbyPanel({
         {participants.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center text-text-muted">
             <DoorOpen size={26} className="opacity-50" />
-            <p className="text-xs">ما فيه أحد ينتظر الحين</p>
+            <p className="text-xs">لا يوجد أحد في الانتظار حاليًا</p>
           </div>
         ) : (
           participants.map((p) => (

@@ -19,3 +19,9 @@ class SavedSignatureOut(BaseModel):
 
     signature_image: str
     updated_at: datetime
+
+
+class SignatureCleanOut(BaseModel):
+    """صورة التوقيع بعد إزالة الخلفية (معاينة فقط — ما تُحفظ إلا باعتماد المستخدم)."""
+
+    signature_image: str

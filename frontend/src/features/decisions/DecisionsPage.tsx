@@ -39,7 +39,8 @@ export function DecisionsPage() {
   // تحميل مسبق للتفاصيل عند مرور الماوس/التركيز على العنصر (تحسين أداء 2026-10-24).
   const prefetchDecision = usePrefetchDecision()
   const user = useAuthStore((s) => s.user)
-  const { data: decisions, isLoading, isError, refetch } = useDecisions()
+  // بلاغ لجين 2026-12-13: قرار جديد ما يظهر إلا بريفرش يدوي.
+  const { data: decisions, isLoading, isError, refetch } = useDecisions({ refetchIntervalMs: 5_000 })
   const { data: committees } = useCommittees()
   const createMutation = useCreateDecision()
   const openVotingMutation = useOpenVoting()

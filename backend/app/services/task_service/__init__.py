@@ -37,6 +37,7 @@ committee.chair_user_id == actor.user_id مباشرة، وليس من قائمة
 - crud.py               الإنشاء/العرض/القائمة/التعديل/الحذف.
 - status.py             تحديث الحالة وإعادة الإسناد.
 - activity.py           مسار المهمة الموحَّد.
+- conversation.py       محادثة المهمة (0055 — 2026-12-13).
 الاستيراد القديم (task_service.X) يعمل كما هو.
 """
 
@@ -47,6 +48,14 @@ from app.services.task_service.attachments import (
     delete_attachment,
     get_attachment_download,
     list_attachments,
+)
+from app.services.task_service.conversation import (
+    ReplyNotFoundError,
+    add_reply,
+    delete_reply,
+    download_reply_attachment,
+    edit_reply,
+    get_conversation,
 )
 from app.services.task_service.crud import (
     create_task,
@@ -64,16 +73,22 @@ from app.services.task_service.errors import (
 from app.services.task_service.status import reassign_task, update_status
 
 __all__ = [
+    "ReplyNotFoundError",
     "TaskForbiddenError",
     "TaskInvalidStateError",
     "TaskNotFoundError",
     "TaskValidationError",
     "add_attachment",
+    "add_reply",
     "create_task",
     "creatable_committee_ids",
     "delete_attachment",
+    "delete_reply",
+    "download_reply_attachment",
+    "edit_reply",
     "delete_task",
     "get_attachment_download",
+    "get_conversation",
     "get_task",
     "get_task_activity",
     "list_attachments",

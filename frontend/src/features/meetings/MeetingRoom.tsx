@@ -14,6 +14,7 @@ import { MeetingRoomSidebar, type RoomPanelKey } from './room/MeetingRoomSidebar
 import { PanelEdgeToggle } from './room/PanelEdgeToggle'
 import { GuestRequestsBanner } from './room/GuestRequestsBanner'
 import { ExtendMeetingModal } from './ExtendMeetingModal'
+import { MeetingEndAlert } from './room/MeetingEndAlert'
 import { MeetingRoomHeader } from './room/MeetingRoomHeader'
 import { AgoraMeetingStage } from './room/AgoraMeetingStage'
 import { useAgoraCall } from './room/useAgoraCall'
@@ -587,6 +588,17 @@ export function MeetingRoom({
             }
           />
 
+          {/* تنبيه قرب انتهاء الاجتماع (2026-12-13): قبل النهاية بعشر ثم بخمس دقائق، وزر التمديد لمن يملكه. */}
+          <MeetingEndAlert
+            endAt={meeting.scheduled_end_at}
+            enabled={!meetingEnded}
+            canExtend={canExtend}
+            onExtend={() => {
+              setExtendError(null)
+              setExtendOpen(true)
+            }}
+          />
+
           {extendOpen && meeting.scheduled_end_at && (
             <ExtendMeetingModal
               open={extendOpen}
@@ -712,7 +724,7 @@ export function MeetingRoom({
               {recorder.status === 'recording' && recorder.silent && (
                 <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-[12px] font-medium text-warning">
                   <TimerOff size={14} className="shrink-0" />
-                  <span>التسجيل ما يلتقط أي صوت من 15 ثانية — تأكد إن المايك شغّال وإن الأعضاء يتكلمون.</span>
+                  <span>لم يُلتقط أي صوت منذ 15 ثانية — يُرجى التأكد من تشغيل الميكروفون ومن حديث الأعضاء.</span>
                 </div>
               )}
 
@@ -869,8 +881,8 @@ export function MeetingRoom({
                             : realtime.captionsState.enabled
                               ? captionsHidden
                                 ? 'إظهار الترجمة النصية'
-                                : 'إخفاء الترجمة النصية عندي'
-                              : 'الترجمة النصية مطفية (يشغّلها رئيس اللجنة)'
+                                : 'إخفاء الترجمة النصية من شاشتي'
+                              : 'الترجمة النصية متوقفة (يفعّلها رئيس اللجنة)'
                         }
                         className={
                           realtime.captionsState.enabled && !captionsHidden

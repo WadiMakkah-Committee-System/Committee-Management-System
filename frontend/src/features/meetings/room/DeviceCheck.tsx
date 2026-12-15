@@ -83,7 +83,7 @@ export function DeviceCheck({
         }
         tick()
       } catch {
-        if (!cancelled) setError('المتصفح ما سمح بالكاميرا أو المايك — اسمح لها من أيقونة القفل بشريط العنوان.')
+        if (!cancelled) setError('لم يسمح المتصفح باستخدام الكاميرا أو الميكروفون — يُرجى السماح بهما من أيقونة القفل في شريط العنوان.')
       }
     }
     void startPreview()
@@ -122,10 +122,10 @@ export function DeviceCheck({
       <div className="flex w-full max-w-2xl flex-col gap-4 rounded-lg bg-[#1b2338] p-5 ring-1 ring-white/10">
         <div>
           <h2 className="text-lg font-semibold text-white">
-            {mode === 'prejoin' ? 'جهّز الكاميرا والمايك' : 'إعدادات الأجهزة'}
+            {mode === 'prejoin' ? 'تجهيز الكاميرا والميكروفون' : 'إعدادات الأجهزة'}
           </h2>
           {mode === 'prejoin' && (
-            <p className="text-xs text-white/50">مرة وحدة على هالجهاز — بعدها تدخل الاجتماعات مباشرة.</p>
+            <p className="text-xs text-white/50">مرة واحدة على هذا الجهاز — بعدها تدخل الاجتماعات مباشرة.</p>
           )}
         </div>
 
@@ -148,7 +148,7 @@ export function DeviceCheck({
 
           <div className="flex flex-col gap-3">
             {select('الكاميرا', devices.cameras, prefs.cameraId, 'cameraId')}
-            {select('المايك', devices.microphones, prefs.microphoneId, 'microphoneId')}
+            {select('الميكروفون', devices.microphones, prefs.microphoneId, 'microphoneId')}
             {select('السماعة', devices.speakers, prefs.speakerId, 'speakerId')}
             <div className="flex gap-2">
               <button
@@ -160,7 +160,7 @@ export function DeviceCheck({
                 )}
               >
                 {prefs.micOn ? <Mic size={14} /> : <MicOff size={14} />}
-                {prefs.micOn ? 'المايك شغال' : 'المايك مكتوم'}
+                {prefs.micOn ? 'الميكروفون يعمل' : 'الميكروفون مكتوم'}
               </button>
               <button
                 type="button"
@@ -171,7 +171,7 @@ export function DeviceCheck({
                 )}
               >
                 {prefs.cameraOn ? <Video size={14} /> : <VideoOff size={14} />}
-                {prefs.cameraOn ? 'الكاميرا شغالة' : 'الكاميرا مطفية'}
+                {prefs.cameraOn ? 'الكاميرا تعمل' : 'الكاميرا متوقفة'}
               </button>
             </div>
           </div>

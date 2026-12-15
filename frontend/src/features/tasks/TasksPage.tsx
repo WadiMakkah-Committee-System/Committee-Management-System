@@ -91,7 +91,8 @@ export function TasksPage() {
   // تحميل مسبق للتفاصيل عند مرور الماوس/التركيز على العنصر (تحسين أداء 2026-10-24).
   const prefetchTask = usePrefetchTask()
   const user = useAuthStore((s) => s.user)
-  const { data: tasks, isLoading, isError, refetch } = useTasks()
+  // بلاغ لجين 2026-12-13: مهمة جديدة ما تظهر إلا بريفرش يدوي.
+  const { data: tasks, isLoading, isError, refetch } = useTasks({ refetchIntervalMs: 5_000 })
   const { data: committees } = useCommittees()
   const { data: creatableCommitteeIds } = useCreatableCommitteeIds()
   const createMutation = useCreateTask()
@@ -312,7 +313,7 @@ export function TasksPage() {
             {showCommitteeFilter && (
               <div className="w-full sm:w-56">
                 <Select
-                  aria-label="فلتر اللجنة"
+                  aria-label="تصفية حسب اللجنة"
                   value={selectedCommitteeId}
                   onChange={(e) => setSelectedCommitteeId(e.target.value)}
                   options={[{ value: 'all', label: 'كل اللجان' }, ...visibleCommitteeOptions]}
@@ -351,7 +352,7 @@ export function TasksPage() {
                       : 'text-text-muted hover:text-text-primary',
                   )}
                 >
-                  مهامي
+                  المسندة إليّ
                 </button>
               </div>
             )}

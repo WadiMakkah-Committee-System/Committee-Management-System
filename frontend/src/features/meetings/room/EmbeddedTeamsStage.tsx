@@ -231,8 +231,7 @@ function RecordingHint() {
     <div className="mt-2 flex max-w-md items-start gap-2 rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-right text-[12px] text-warning">
       <Info size={14} className="mt-0.5 shrink-0" />
       <span>
-        بصفتك رئيس اللجنة: التسجيل يبدأ <strong>تلقائيًا</strong> مع بداية الاجتماع. لو ما ظهر تنبيه التفريغ
-        (Transcription)، شغّليه من <strong>تطبيق تيمز</strong> — بدونه لا يمكن توليد مسودة المحضر.
+        بصفتك رئيس اللجنة: التسجيل يبدأ <strong>تلقائيًا</strong> مع بداية الاجتماع. إذا لم يظهر تنبيه التفريغ (Transcription)، يُرجى تشغيله من <strong>تطبيق تيمز</strong> — بدونه لا يمكن توليد مسودة المحضر.
       </span>
     </div>
   )
@@ -283,7 +282,7 @@ export function EmbeddedTeamsStage({
           <>
             <Loader2 size={28} className="animate-spin" />
             <p className="text-sm">جاري الاتصال بالاجتماع...</p>
-            <p className="max-w-sm text-xs text-white/40">لو طلب المتصفح إذن الكاميرا والمايك، اسمح له.</p>
+            <p className="max-w-sm text-xs text-white/40">إذا طلب المتصفح إذن استخدام الكاميرا والميكروفون، يُرجى السماح له.</p>
           </>
         )}
         {canRecord && <RecordingHint />}
@@ -304,8 +303,8 @@ export function EmbeddedTeamsStage({
           </h2>
           <p className="max-w-md text-sm text-white/60">
             {needsSignIn
-              ? 'انتهت جلسة حسابك في Microsoft على هذا الجهاز — اضغط للمتابعة وبتدخل باسمك مباشرة.'
-              : 'تقدر ترجع للاجتماع في أي وقت ما دام ما انتهى.'}
+              ? 'انتهت جلسة حسابك في Microsoft على هذا الجهاز — اضغط للمتابعة وستدخل باسمك مباشرة.'
+              : 'يمكنك العودة إلى الاجتماع في أي وقت ما دام لم ينتهِ.'}
           </p>
           {call.phase === 'error' && call.errorMessage && (
             <p className="max-w-md text-sm text-danger">{call.errorMessage}</p>

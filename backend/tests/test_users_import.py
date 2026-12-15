@@ -280,7 +280,7 @@ async def test_new_department_requires_exactly_one_manager(client: AsyncClient, 
         client, auth_headers, _xlsx([["خالد", "علي", "الحربي", "k@example.com", "إدارة جديدة", None, None]])
     )
     assert no_manager.status_code == 400
-    assert "تحتاج مديرًا" in no_manager.json()["detail"]["errors"][0]["message"]
+    assert "تحتاج إلى مدير" in no_manager.json()["detail"]["errors"][0]["message"]
 
     two_managers = await _upload(
         client,

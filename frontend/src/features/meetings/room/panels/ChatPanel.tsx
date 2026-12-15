@@ -96,7 +96,7 @@ export function ChatPanel({
             <Spinner />
           </div>
         ) : messages.length === 0 ? (
-          <p className="py-8 text-center text-xs text-text-muted">لا توجد رسائل بعد — ابدئي المحادثة</p>
+          <p className="py-8 text-center text-xs text-text-muted">لا توجد رسائل حتى الآن — ابدأ المحادثة</p>
         ) : (
           <div className="flex flex-col gap-3">
             {messages.map((message) => {

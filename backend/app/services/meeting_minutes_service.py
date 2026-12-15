@@ -1185,7 +1185,7 @@ async def sign_minutes(
     if use_saved:
         saved = await user_signature_service.get_saved_signature_image(db, user_id=actor.user_id)
         if saved is None:
-            raise MinutesValidationError("ما عندك توقيع محفوظ — ارسم توقيعك أو احفظه من ملفك الشخصي")
+            raise MinutesValidationError("لا يوجد لديك توقيع محفوظ — يُرجى إضافة توقيعك أو حفظه من ملفك الشخصي")
         signature_image = saved
     elif signature_image is None:
         raise MinutesValidationError("ارسم توقيعك أو اختر توقيعك المحفوظ")

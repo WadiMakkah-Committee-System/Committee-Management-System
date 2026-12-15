@@ -48,7 +48,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 # نص بديل لعارضات البريد التي لا تدعم HTML — نفس النص بكل المسارات.
-_PLAIN_TEXT_FALLBACK = "هذه الرسالة بصيغة HTML — افتحيها بعارض بريد يدعم HTML."
+_PLAIN_TEXT_FALLBACK = "هذه الرسالة بصيغة HTML — يُرجى فتحها باستخدام برنامج بريد يدعم HTML."
 
 # نفس حد الـtimeout المستخدم بمسار SMTP (راجعي تعليق 2026-09-10 أدناه):
 # فشل سريع بدل تعليق طويل يحجز جلسة DB الطلب الأصلي.

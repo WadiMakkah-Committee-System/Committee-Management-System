@@ -10,7 +10,7 @@
  * الأمان: كل الأزرار للعرض فقط حسب can_respond/can_reply القادمة من الباك-إند،
  * والفحص الفعلي في الخادم. مهمة غير مرئية = 404 ⇒ حالة "غير موجودة".
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -19,7 +19,9 @@ import {
   History,
   MessageSquare,
   Paperclip,
+  Pencil,
   Send,
+  Trash2,
   Upload,
   Users2,
 } from 'lucide-react'
@@ -31,22 +33,42 @@ import { PageSpinner } from '@/components/ui/Spinner'
 import { FilePreviewModal } from '@/components/ui/FilePreviewModal'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TASK_STATUS_META, TaskPriorityBadge, TaskStatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { cn, extractErrorMessage, formatDate, formatDateTime } from '@/lib/utils'
 import { fetchGovTaskAttachmentBlob } from '../api'
-import { useAddGovTaskReply, useGovTask, useUpdateGovTaskStatus, useUploadGovTaskAttachment } from '../hooks'
-import type { GovTaskEvent, GovTaskStatus } from '../types'
+import {
+  useAddGovTaskReply,
+  useDeleteGovTaskReply,
+  useEditGovTaskReply,
+  useGovTask,
+  useUpdateGovTaskStatus,
+  useUploadGovTaskAttachment,
+} from '../hooks'
+import { GOV_TASK_LIMITS, type GovTaskEvent, type GovTaskReply, type GovTaskStatus } from '../types'
 
 const EVENT_LABELS: Record<GovTaskEvent['event_type'], string> = {
   created: 'أُسندت المهمة',
   status_changed: 'تغيّرت الحالة',
   replied: 'رد جديد',
+  reply_edited: 'تعديل رد',
+  reply_deleted: 'حذف رد',
   attachment_added: 'أُرفق ملف',
 }
 
 function isNotFound(error: unknown): boolean {
   return (error as { response?: { status?: number } } | null)?.response?.status === 404
+}
+
+/** يعيد الرسم كل 15 ثانية حتى تختفي أزرار التعديل والحذف لما تنتهي مهلة التعديل — نفس AssignmentDetailPage.tsx. */
+function useNow(intervalMs = 15_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), intervalMs)
+    return () => window.clearInterval(id)
+  }, [intervalMs])
+  return now
 }
 
 export function EntityTaskDetailPage() {
@@ -60,14 +82,19 @@ export function EntityTaskDetailPage() {
   const updateStatus = useUpdateGovTaskStatus(taskId)
   const addReply = useAddGovTaskReply(taskId)
   const upload = useUploadGovTaskAttachment(taskId)
+  const editReply = useEditGovTaskReply(taskId)
+  const deleteReply = useDeleteGovTaskReply(taskId)
+  const now = useNow()
   const [reply, setReply] = useState('')
+  const [editing, setEditing] = useState<{ replyId: string; body: string } | null>(null)
+  const [deleting, setDeleting] = useState<GovTaskReply | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   // معاينة مرفق بدل إجباره على التحميل أولًا (طلب لجين 2026-12).
   const [previewAttachment, setPreviewAttachment] = useState<{ attachment_id: string; file_name: string; mime_type: string } | null>(null)
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
-    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تملكين صلاحية الاطلاع عليها" />
+    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تكون لديك صلاحية الاطلاع عليها" />
   }
   if (isError || !task) return <ErrorState onRetry={() => refetch()} />
 
@@ -102,6 +129,36 @@ export function EntityTaskDetailPage() {
       onError: (err) => showToast(extractErrorMessage(err), 'error'),
     })
   }
+
+  function saveEdit() {
+    if (!editing) return
+    editReply.mutate(
+      { replyId: editing.replyId, body: editing.body.trim() },
+      {
+        onSuccess: () => {
+          setEditing(null)
+          showToast('تم تعديل الرد', 'success')
+        },
+        onError: (err) => showToast(extractErrorMessage(err), 'error'),
+      },
+    )
+  }
+
+  function confirmDelete() {
+    if (!deleting) return
+    deleteReply.mutate(deleting.reply_id, {
+      onSuccess: () => {
+        setDeleting(null)
+        showToast('تم حذف الرد', 'success')
+      },
+      onError: (err) => {
+        setDeleting(null)
+        showToast(extractErrorMessage(err), 'error')
+      },
+    })
+  }
+
+  const canEditNow = (r: GovTaskReply) => r.can_edit && !!r.editable_until && now < new Date(r.editable_until).getTime()
 
   function onFile(file: File | undefined) {
     if (!file) return
@@ -249,25 +306,73 @@ export function EntityTaskDetailPage() {
                     r.author_side === 'incoming' ? 'border-info/30 bg-info-bg/40' : 'border-border-default bg-bg-surface',
                   )}
                 >
-                  <div className="mb-1 flex items-center justify-between gap-2 text-xs text-text-muted">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
                     <span className="font-semibold text-text-secondary">
                       {r.author?.full_name ?? '—'} · {r.author_side === 'incoming' ? task.to_entity.name_ar : task.from_entity.name_ar}
                     </span>
-                    <span>{formatDateTime(r.created_at)}</span>
+                    <span>
+                      {formatDateTime(r.created_at)}
+                      {r.is_edited && !r.is_deleted && ' · معدّل'}
+                    </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-text-primary">{r.body}</p>
+                  {r.is_deleted ? (
+                    <p className="italic text-text-muted">تم حذف هذا الرد</p>
+                  ) : editing?.replyId === r.reply_id ? (
+                    <div className="flex flex-col gap-2">
+                      <Textarea
+                        rows={3}
+                        maxLength={GOV_TASK_LIMITS.reply}
+                        value={editing.body}
+                        onChange={(e) => setEditing({ replyId: r.reply_id, body: e.target.value })}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                          إلغاء
+                        </Button>
+                        <Button size="sm" loading={editReply.isPending} onClick={saveEdit}>
+                          حفظ
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-wrap text-text-primary">{r.body}</p>
+                      {canEditNow(r) && (
+                        <div className="mt-2 flex items-center gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ replyId: r.reply_id, body: r.body ?? '' })}
+                            className="inline-flex items-center gap-1 text-text-muted hover:text-brand-primary"
+                          >
+                            <Pencil size={12} /> تعديل
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(r)}
+                            className="inline-flex items-center gap-1 text-text-muted hover:text-danger"
+                          >
+                            <Trash2 size={12} /> حذف
+                          </button>
+                          <span className="text-text-muted">
+                            متاح حتى {new Date(r.editable_until as string).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
           )}
           {task.can_reply && (
             <div className="flex flex-col gap-2">
-              <Textarea rows={3} value={reply} maxLength={5000} placeholder="اكتبي ردك..." onChange={(e) => setReply(e.target.value)} />
+              <Textarea rows={3} value={reply} maxLength={GOV_TASK_LIMITS.reply} placeholder="أدخل نص الرد..." onChange={(e) => setReply(e.target.value)} />
               <div className="flex justify-end">
                 <Button size="sm" icon={<Send size={14} />} loading={addReply.isPending} disabled={!reply.trim()} onClick={sendReply}>
                   إرسال الرد
                 </Button>
               </div>
+              <p className="text-[11px] text-text-muted">يمكن تعديل الرد أو حذفه خلال {GOV_TASK_LIMITS.editMinutes} دقائق من إرساله.</p>
             </div>
           )}
         </Card>
@@ -302,6 +407,16 @@ export function EntityTaskDetailPage() {
           onDownload={() => download(previewAttachment.attachment_id, previewAttachment.file_name)}
         />
       )}
+
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+        title="حذف الرد"
+        description="يختفي الرد من المحادثة، ويظهر مكانه «تم حذف هذا الرد»."
+        confirmLabel="حذف"
+        loading={deleteReply.isPending}
+      />
     </div>
   )
 }

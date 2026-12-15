@@ -360,7 +360,7 @@ export function UserFormModal({
           <span className="text-sm font-medium text-text-primary">الإدارات والأدوار</span>
           {fields.length === 0 && (
             <p className="rounded-sm border border-dashed border-border-default px-3 py-2 text-xs text-text-muted">
-              بلا دور — أضيفي تعيينًا لو يحتاج المستخدم صلاحيات
+              بدون دور — أضف تعيينًا إذا احتاج المستخدم إلى صلاحيات
             </p>
           )}
           {fields.map((item, index) => (
@@ -402,8 +402,7 @@ export function UserFormModal({
             </Button>
           </div>
           <p className="text-xs text-text-muted">
-            صف لكل إدارة يشتغل فيها المستخدم بدوره فيها (مثل: مدير بالقانونية، وعضو بمكتب الرئيس). أول صف =
-            دوره عند أول دخول، ويبدّل بين أدواره من الشريط العلوي — وكل دور تكون صلاحياته على إداراته فقط.
+            صف لكل إدارة يعمل فيها المستخدم بدوره فيها (مثل: مدير في الإدارة القانونية، وعضو في مكتب الرئيس). الصف الأول هو دوره عند أول دخول، ويمكنه التبديل بين أدواره من الشريط العلوي — وتقتصر صلاحيات كل دور على إداراته.
           </p>
         </div>
 
