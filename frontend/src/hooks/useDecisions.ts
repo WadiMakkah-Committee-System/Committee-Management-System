@@ -16,8 +16,13 @@ export const decisionsKeys = {
   detail: (decisionId: string) => ['decisions', decisionId] as const,
 }
 
-export function useDecisions() {
-  return useQuery({ queryKey: decisionsKeys.all, queryFn: () => decisionsApi.fetchDecisions() })
+/** بلاغ لجين 2026-12-13: قرار جديد ما يظهر إلا بريفرش يدوي — نفس نمط useTasks/refetchIntervalMs بالضبط. */
+export function useDecisions(options?: { refetchIntervalMs?: number }) {
+  return useQuery({
+    queryKey: decisionsKeys.all,
+    queryFn: () => decisionsApi.fetchDecisions(),
+    refetchInterval: options?.refetchIntervalMs,
+  })
 }
 
 /** قرارات اجتماع واحد فقط — تستخدمها لوحة "القرارات" داخل غرفة الاجتماع (DecisionsPanel). */

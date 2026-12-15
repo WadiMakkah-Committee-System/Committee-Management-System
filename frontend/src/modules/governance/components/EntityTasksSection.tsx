@@ -30,7 +30,9 @@ interface Props {
 
 export default function EntityTasksSection({ context }: Props) {
   const navigate = useNavigate()
-  const tasksQuery = useGovTasks()
+  // بلاغ لجين 2026-12-13: مهمة يسندها مجلس الإدارة للجنة ما تظهر إلا
+  // بريفرش يدوي — Polling كل 5 ثوانٍ بنفس نمط EntityTaskDetailPage.tsx تمامًا.
+  const tasksQuery = useGovTasks({ refetchIntervalMs: 5_000 })
   const optionsQuery = useGovAssignOptions()
   const [side, setSide] = useState<Side | null>(null)
   const [assignOpen, setAssignOpen] = useState(false)
