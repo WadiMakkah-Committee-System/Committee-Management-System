@@ -118,7 +118,7 @@ export function RoutingRulesPage() {
       <div>
         <h2 className="text-base font-bold text-text-primary">مسارات الإسناد</h2>
         <p className="mt-1 text-sm text-text-muted">
-          حدّدي الجهات، ومن يقدر يسند المهام ويحيل القرارات إلى من. المسار باتجاه واحد، والرد للأعلى يكون داخل المهمة فقط.
+          حدّد الجهات، ومن يملك صلاحية إسناد المهام وإحالة القرارات وإلى من. المسار باتجاه واحد، والرد إلى الجهة الأعلى يكون داخل المهمة فقط.
         </p>
       </div>
 
@@ -147,7 +147,7 @@ export function RoutingRulesPage() {
               <EmptyState
                 icon={<Users2 size={26} />}
                 title="لا توجد جهات بعد"
-                description="ابدئي بإضافة مجلس الإدارة واللجان الدائمة والرئيس التنفيذي"
+                description="ابدأ بإضافة مجلس الإدارة واللجان الدائمة والرئيس التنفيذي"
               />
             ) : (
               <ul className="divide-y divide-border-default">
@@ -320,7 +320,7 @@ export function RoutingRulesPage() {
         title={deleteTarget?.kind === 'entity' ? 'حذف الجهة' : 'حذف المسار'}
         description={
           deleteTarget?.kind === 'entity'
-            ? `حذف "${deleteTarget.item.name_ar}" يحذف كل مساراتها. للإيقاف المؤقت استخدمي "تعطيل".`
+            ? `حذف "${deleteTarget.item.name_ar}" يحذف جميع مساراتها. للإيقاف المؤقت استخدم "تعطيل".`
             : deleteTarget
               ? `حذف المسار "${deleteTarget.item.from_entity.name_ar} ← ${deleteTarget.item.to_entity.name_ar}"؟`
               : ''

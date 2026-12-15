@@ -103,7 +103,7 @@ export function TicketComposer({ ticket, onSend }: TicketComposerProps) {
       {internal && (
         <p className="flex items-center gap-1.5 text-xs font-semibold text-warning">
           <Lock size={13} />
-          ملاحظة داخلية — يشوفها فريق الدعم فقط، وما يوصل عنها إشعار لمقدّم الطلب
+          ملاحظة داخلية — تظهر لفريق الدعم فقط، ولا يُرسل عنها إشعار لمقدّم الطلب
         </p>
       )}
       {!isSupport && ticket.status === 'resolved' && (

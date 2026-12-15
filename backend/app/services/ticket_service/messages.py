@@ -318,7 +318,7 @@ async def post_message(
         duplicate = await find_by_client_id(db, author_id=actor.user_id, client_message_id=client_message_id)
         if duplicate is not None and duplicate.ticket_id == ticket_id:
             return await _duplicate_result(db, duplicate, ticket_id)
-        raise TicketInvalidStateError("تغيّرت التذكرة من مكان ثاني — حدّث الصفحة وحاول مرة ثانية") from exc
+        raise TicketInvalidStateError("تغيّرت التذكرة من مكان آخر — يُرجى تحديث الصفحة والمحاولة مرة أخرى") from exc
     except Exception:
         await remove_uploaded(uploaded)
         raise

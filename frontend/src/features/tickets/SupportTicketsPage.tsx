@@ -47,9 +47,9 @@ const STATUS_FILTER_OPTIONS = [
 
 /** وصف الفراغ لكل تبويب. */
 const EMPTY_TEXT: Record<SupportTicketsTab, { title: string; description: string }> = {
-  unassigned: { title: 'ما فيه تذاكر بانتظار الاستلام', description: 'أي تذكرة جديدة توصلك بإشعار وتظهر هنا' },
-  mine: { title: 'ما عندك تذاكر مسندة', description: 'استلم تذكرة من تبويب "غير مسندة"' },
-  all: { title: 'ما فيه تذاكر بعد', description: 'تظهر هنا كل تذاكر المستخدمين' },
+  unassigned: { title: 'لا توجد تذاكر بانتظار الاستلام', description: 'تظهر هنا التذاكر الجديدة، ويصلك إشعار بكل منها' },
+  mine: { title: 'لا توجد لديك تذاكر مسندة', description: 'استلم تذكرة من تبويب "غير مسندة"' },
+  all: { title: 'لا توجد تذاكر حتى الآن', description: 'تظهر هنا كل تذاكر المستخدمين' },
 }
 
 /** يقرأ قيمة من قائمة مسموحة (أي شيء ثاني بالرابط يُتجاهل). */
@@ -59,7 +59,7 @@ function pick<T extends string>(value: string | null, allowed: readonly T[]): T 
 
 /**
  * الهدف:
- * صندوق تذاكر الدعم الفني (TKT-FR-010): ثلاث تبويبات (غير مسندة / المسندة لي /
+ * صندوق إدارة التذاكر (TKT-FR-010): ثلاث تبويبات (غير مسندة / المسندة لي /
  * الكل)، وفلاتر الحالة والنوع والوحدة والأولوية، والبحث بالرقم أو العنوان،
  * واستلام سريع من القائمة (TKT-FR-011).
  *
@@ -166,9 +166,9 @@ export function SupportTicketsPage() {
       <div>
         <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-text-primary sm:text-[1.6rem] sm:leading-tight">
           <Headset size={24} className="text-brand-primary" />
-          تذاكر الدعم الفني
+          إدارة التذاكر
         </h1>
-        <p className="mt-1 text-sm text-text-muted">استقبال طلبات المستخدمين والرد عليها ومتابعتها لين تنحل</p>
+        <p className="mt-1 text-sm text-text-muted">استقبال طلبات المستخدمين والرد عليها ومتابعتها حتى حلّها</p>
       </div>
 
       <Tabs
@@ -183,25 +183,25 @@ export function SupportTicketsPage() {
             <SearchInput value={searchDraft} onChange={setSearchDraft} placeholder="ابحث برقم التذكرة أو العنوان..." />
           </div>
           <Select
-            aria-label="فلتر الحالة"
+            aria-label="تصفية حسب الحالة"
             value={statusParam}
             onChange={(e) => update({ status: e.target.value || undefined })}
             options={STATUS_FILTER_OPTIONS}
           />
           <Select
-            aria-label="فلتر النوع"
+            aria-label="تصفية حسب النوع"
             value={ticketType ?? ''}
             onChange={(e) => update({ type: e.target.value || undefined })}
             options={[{ value: '', label: 'كل الأنواع' }, ...TICKET_TYPE_OPTIONS]}
           />
           <Select
-            aria-label="فلتر الوحدة"
+            aria-label="تصفية حسب الوحدة"
             value={module ?? ''}
             onChange={(e) => update({ module: e.target.value || undefined })}
             options={[{ value: '', label: 'كل الوحدات' }, ...TICKET_MODULE_OPTIONS]}
           />
           <Select
-            aria-label="فلتر الأولوية"
+            aria-label="تصفية حسب الأولوية"
             value={priority ?? ''}
             onChange={(e) => update({ priority: e.target.value || undefined })}
             options={[{ value: '', label: 'كل الأولويات' }, ...TICKET_PRIORITY_OPTIONS]}

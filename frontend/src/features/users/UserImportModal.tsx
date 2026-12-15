@@ -149,7 +149,7 @@ export function UserImportModal({ open, onClose }: UserImportModalProps) {
       open={open}
       onClose={handleClose}
       title="رفع ملف المستخدمين"
-      description="أضيفي عدة مستخدمين دفعة واحدة من ملف Excel — يُنشأ لكل مستخدم اسم مستخدم وكلمة مرور مؤقتة تُرسل لبريده"
+      description="أضف عدة مستخدمين دفعة واحدة من ملف Excel — يُنشأ لكل مستخدم اسم مستخدم وكلمة مرور مؤقتة تُرسل إلى بريده"
       size="lg"
       footer={footer}
     >
@@ -250,7 +250,7 @@ export function UserImportModal({ open, onClose }: UserImportModalProps) {
                 </button>
               </span>
             ) : (
-              <span className="text-sm font-medium text-text-primary">اختاري ملف Excel أو اسحبيه هنا</span>
+              <span className="text-sm font-medium text-text-primary">اختر ملف Excel أو اسحبه هنا</span>
             )}
             <span className="text-xs text-text-muted">
               ‎.xlsx فقط — حتى {MAX_USERS} مستخدم و2 ميجابايت
@@ -260,9 +260,9 @@ export function UserImportModal({ open, onClose }: UserImportModalProps) {
           <ul className="list-disc space-y-1 ps-5 text-xs text-text-secondary">
             <li>كل صف = إدارة ودور. الشخص في أكثر من إدارة يتكرر بنفس البريد، والنظام ينشئ له حسابًا واحدًا.</li>
             <li>الاسم والمسمى الوظيفي لازم يتطابقون بكل صفوف نفس البريد، و«نعم» بعمود الإدارة الأساسية بصف واحد فقط.</li>
-            <li>الإدارة غير الموجودة تُنشأ تلقائيًا (تحت الإدارة الأم لو كتبتيها)، ومديرها صاحب الصف الذي دوره «مدير إدارة (أدمن)».</li>
+            <li>تُنشأ الإدارة غير الموجودة تلقائيًا (تحت الإدارة الأم إن وُجدت)، ويكون مديرها صاحب الصف الذي دوره «مدير إدارة (أدمن)».</li>
             <li>قبل الإضافة تظهر لك معاينة بالمستخدمين والإدارات الجديدة لتأكيدها.</li>
-            <li>لو فيه أي خطأ بأي صف، ما يُضاف أحد — تظهر الأخطاء برقم الصف لتصحيحها.</li>
+            <li>إذا وُجد خطأ في أي صف فلن يُضاف أي مستخدم — تظهر الأخطاء برقم الصف لتصحيحها.</li>
           </ul>
 
           <GeneralError message={generalError} />
@@ -340,7 +340,7 @@ function ImportPreviewSummary({
         {preview.departments_to_create.length > 0 && (
           <div className="mt-2">
             <p className="font-medium text-text-primary">
-              إدارات جديدة ستُنشأ ({preview.departments_to_create.length}) — تأكدي من الإملاء:
+              إدارات جديدة ستُنشأ ({preview.departments_to_create.length}) — يُرجى التأكد من الإملاء:
             </p>
             <ul className="mt-1 list-disc ps-5 text-text-secondary">
               {preview.departments_to_create.map((d) => (

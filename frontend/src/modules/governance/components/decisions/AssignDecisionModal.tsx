@@ -97,11 +97,11 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const cid = preset?.committeeId ?? committeeId
-    if (!cid) return setError('اختاري اللجنة')
-    if (!preset && mode === 'meeting' && decisionIds.size === 0) return setError('اختاري قرارًا واحدًا على الأقل')
-    if (!preset && mode === 'new' && title.trim().length < 2) return setError('اكتبي اسم القرار')
+    if (!cid) return setError('يُرجى اختيار اللجنة')
+    if (!preset && mode === 'meeting' && decisionIds.size === 0) return setError('يُرجى اختيار قرار واحد على الأقل')
+    if (!preset && mode === 'new' && title.trim().length < 2) return setError('يُرجى كتابة اسم القرار')
     if (startDate && endDate && endDate < startDate) return setError('تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو يساويه')
-    if (targetIds.size === 0) return setError('اختاري جهة واحدة على الأقل')
+    if (targetIds.size === 0) return setError('يُرجى اختيار جهة واحدة على الأقل')
 
     const isNew = !preset && mode === 'new'
     create.mutate(
@@ -118,7 +118,7 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
       },
       {
         onSuccess: (result) => {
-          const skipped = result.skipped ? ` — وتخطّينا ${result.skipped} مسند مسبقًا` : ''
+          const skipped = result.skipped ? ` — وتم تخطّي ${result.skipped} مُسند مسبقًا` : ''
           showToast(`تم إسناد القرار (${result.created.length} إسناد)${skipped}`, 'success')
           onClose()
         },
@@ -163,7 +163,7 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
                   label="من (اللجنة)"
                   required
                   value={committeeId}
-                  placeholder="اختاري..."
+                  placeholder="اختر..."
                   onChange={(e) => {
                     setCommitteeId(e.target.value)
                     setMeetingId('')
@@ -208,7 +208,7 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
                     required
                     value={meetingId}
                     disabled={!committeeId || meetings.isLoading}
-                    placeholder={meetings.isLoading ? 'جاري التحميل...' : 'اختاري الاجتماع...'}
+                    placeholder={meetings.isLoading ? 'جاري التحميل...' : 'اختر الاجتماع...'}
                     onChange={(e) => {
                       setMeetingId(e.target.value)
                       setDecisionIds(new Set())
@@ -259,7 +259,7 @@ export function AssignDecisionModal({ open, onClose, preset, initialCommitteeId,
                     <DateField label="تاريخ بداية التنفيذ (اختياري)" value={startDate} onChange={setStartDate} />
                     <DateField label="تاريخ نهاية التنفيذ (اختياري)" value={endDate} onChange={setEndDate} min={startDate || undefined} />
                   </div>
-                  <p className="text-[11px] text-text-muted">ينحفظ قرارًا نهائيًا معتمدًا في قائمة قرارات اللجنة، ويوصل إشعاره لأعضائها.</p>
+                  <p className="text-[11px] text-text-muted">يُحفظ قرارًا نهائيًا معتمدًا في قائمة قرارات اللجنة، ويُرسل إشعار به إلى أعضائها.</p>
                 </div>
               )}
             </>

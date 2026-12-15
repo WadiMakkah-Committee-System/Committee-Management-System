@@ -40,7 +40,7 @@ export function MeetingAttendanceCard({ meetingId }: { meetingId: string }) {
           <p className="py-4 text-center text-xs text-text-muted">ليست لديك صلاحية عرض سجل الحضور</p>
         ) : !rows?.length ? (
           <p className="py-4 text-center text-xs text-text-muted">
-            ما فيه حضور مسجّل بعد — يُسجَّل تلقائيًا لما يدخل الأعضاء الاجتماع من المنصة.
+            لا يوجد حضور مسجّل حتى الآن — يُسجَّل الحضور تلقائيًا عند دخول الأعضاء إلى الاجتماع من المنصة.
           </p>
         ) : (
           <div className="overflow-x-auto">

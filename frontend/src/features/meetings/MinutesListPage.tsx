@@ -225,7 +225,7 @@ export function MinutesListPage() {
           title={search || stageFilter !== 'all' || committeeFilter !== 'all' ? 'لا توجد نتائج مطابقة' : 'لا توجد محاضر بعد'}
           description={
             search || stageFilter !== 'all' || committeeFilter !== 'all'
-              ? 'جرّبي تعديل الفلاتر أو كلمات بحث مختلفة'
+              ? 'جرّب تعديل عوامل التصفية أو استخدام كلمات بحث مختلفة'
               : 'تظهر محاضر الاجتماعات هنا فور بدء وقتها'
           }
         />
@@ -266,7 +266,7 @@ export function MinutesListPage() {
                             </span>
                           ) : forbidden ? (
                             <span className="inline-flex items-center gap-1 rounded-xs border border-danger/30 bg-danger-bg px-1.5 py-0.5 text-[10px] font-semibold text-danger">
-                              <ShieldAlert size={11} /> لا تملكين صلاحية العرض
+                              <ShieldAlert size={11} /> ليست لديك صلاحية العرض
                             </span>
                           ) : summariesLoading ? null : otherError ? (
                             <span className="rounded-xs border border-neutral-border/30 bg-neutral-bg px-1.5 py-0.5 text-[10px] font-semibold text-neutral">
@@ -323,7 +323,7 @@ export function MinutesListPage() {
                     {!forbidden && <StageTimeline stage={stage ?? 'none'} />}
 
                     {otherError && (
-                      <p className="text-xs text-neutral">تعذّر تحميل تفاصيل هذا المحضر، حاولي مرة أخرى.</p>
+                      <p className="text-xs text-neutral">تعذّر تحميل تفاصيل هذا المحضر، يُرجى المحاولة مرة أخرى.</p>
                     )}
                   </Card>
                 </motion.div>

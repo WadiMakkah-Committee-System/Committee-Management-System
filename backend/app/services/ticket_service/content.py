@@ -194,7 +194,7 @@ def validate_files(files: list[IncomingFile]) -> list[ValidatedFile]:
             )
         mime_type, magic = allowed
         if not incoming.content:
-            raise TicketValidationError(f"الملف ({name}) فاضي")
+            raise TicketValidationError(f"الملف ({name}) فارغ")
         if len(incoming.content) > max_bytes:
             raise TicketValidationError(
                 f"حجم الملف ({name}) يتجاوز الحد المسموح ({settings.MAX_DOCUMENT_UPLOAD_MB} ميجابايت)"

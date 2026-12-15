@@ -44,7 +44,7 @@ export function RouteFormModal({ open, onClose, entities, onSubmit, loading, ser
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!fromId || !toId) return setError('اختاري الجهة المرسِلة والجهة المستلمة')
+    if (!fromId || !toId) return setError('يُرجى اختيار الجهة المرسِلة والجهة المستلمة')
     if (!allowTask && !allowDecision) return setError('المسار يجب أن يسمح بالمهام أو القرارات على الأقل')
     onSubmit({ from_entity_id: fromId, to_entity_id: toId, allow_task: allowTask, allow_decision: allowDecision })
   }
@@ -77,7 +77,7 @@ export function RouteFormModal({ open, onClose, entities, onSubmit, loading, ser
             setToId('')
             setError(null)
           }}
-          placeholder="اختاري..."
+          placeholder="اختر..."
           options={fromOptions}
         />
         <Select
@@ -88,7 +88,7 @@ export function RouteFormModal({ open, onClose, entities, onSubmit, loading, ser
             setToId(e.target.value)
             setError(null)
           }}
-          placeholder="اختاري..."
+          placeholder="اختر..."
           options={toOptions}
         />
         <fieldset className="flex flex-col gap-2">
@@ -103,7 +103,7 @@ export function RouteFormModal({ open, onClose, entities, onSubmit, loading, ser
           </label>
         </fieldset>
         {fromOptions.length === 0 && (
-          <p className="text-xs text-text-muted">أضيفي لجنة دائمة كجهة أولًا لتظهر هنا.</p>
+          <p className="text-xs text-text-muted">يُرجى إضافة لجنة دائمة كجهة أولًا لتظهر هنا.</p>
         )}
         {(error || serverError) && (
           <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">

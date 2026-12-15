@@ -62,8 +62,8 @@ type ScopeTab = DocumentScopeFilter | 'all' | 'committee_attachments'
 const SCOPE_FILTER_OPTIONS: { value: ScopeTab; label: string; icon: typeof Globe2 }[] = [
   { value: 'all', label: 'الكل', icon: LayoutGrid },
   { value: 'public', label: 'عامة', icon: Globe2 },
-  { value: 'department', label: 'إدارتي', icon: Building2 },
-  { value: 'committee', label: 'لجاني', icon: Users2 },
+  { value: 'department', label: 'الإدارة', icon: Building2 },
+  { value: 'committee', label: 'اللجان', icon: Users2 },
   { value: 'shared', label: 'مشاركة معي', icon: UserRound }, // تسمية أوضح (بلاغ 2026-09-14) بدل "شورك معي"
   { value: 'committee_attachments', label: 'مرفقات اللجنة', icon: Paperclip },
 ]
@@ -173,11 +173,11 @@ export function DocumentsPage() {
     [categories],
   )
 
-  // إخفاء أزرار "إداري"/"لجاني" لو ما تنطبق أصلًا على المستخدم الحالي
+  // إخفاء أزرار "إداري"/"اللجان" لو ما تنطبق أصلًا على المستخدم الحالي
   // (طلب صريح 2026-09-03 — بدل ترك زر يرجّع دايمًا قائمة فاضية له).
   // "إداري": super_admin يشوف وثائق كل الإدارات بغض النظر عن dep_id
   // شخصيًا (راجعي can_view_document بالباك-إند)، فيبقى الزر له حتى بدون
-  // dep_id — غيره يحتاج dep_id فعلي. "لجاني": يعتمد فقط على عضوية لجنة
+  // dep_id — غيره يحتاج dep_id فعلي. "اللجان": يعتمد فقط على عضوية لجنة
   // فعلية (has_any_committee_membership من GET /users/me) — بما فيهم
   // سوبر أدمن نفسه، لأن رؤية اللجان صارت تحتاج عضوية فعلية حتى له (قرار
   // 2026-09-02، تضييق تجاوز سوبر أدمن).

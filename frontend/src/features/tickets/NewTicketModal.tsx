@@ -37,7 +37,7 @@ const schema = z.object({
     .string()
     .trim()
     .min(TITLE_MIN, `العنوان لازم يكون ${TITLE_MIN} أحرف على الأقل`)
-    .max(TITLE_MAX, `العنوان لازم ما يتجاوز ${TITLE_MAX} حرف`),
+    .max(TITLE_MAX, `يجب ألا يتجاوز العنوان ${TITLE_MAX} حرفًا`),
   ticket_type: z.string().min(1, 'اختر نوع التذكرة'),
   module: z.string().min(1, 'اختر الوحدة المتأثرة'),
   body: z.custom<TicketDoc | null>().superRefine((doc, ctx) => {
@@ -139,7 +139,7 @@ export function NewTicketModal({ open, onClose }: { open: boolean; onClose: () =
         onClose={requestClose}
         size="lg"
         title="تذكرة جديدة"
-        description="اكتب طلبك للدعم الفني، وبيوصلك إشعار مع كل رد"
+        description="اكتب طلبك للدعم الفني، وسيصلك إشعار مع كل رد"
         footer={
           <>
             <Button variant="ghost" onClick={requestClose} disabled={createMutation.isPending}>
@@ -156,8 +156,8 @@ export function NewTicketModal({ open, onClose }: { open: boolean; onClose: () =
             label="عنوان التذكرة"
             required
             maxLength={TITLE_MAX}
-            placeholder="مثال: ما يظهر زر توقيع المحضر"
-            hint={`من ${TITLE_MIN} إلى ${TITLE_MAX} حرف، وما يتعدّل بعد الإرسال`}
+            placeholder="مثال: زر توقيع المحضر لا يظهر"
+            hint={`من ${TITLE_MIN} إلى ${TITLE_MAX} حرف، ولا يمكن تعديله بعد الإرسال`}
             error={errors.title?.message}
             {...register('title')}
           />
@@ -191,7 +191,7 @@ export function NewTicketModal({ open, onClose }: { open: boolean; onClose: () =
               render={({ field }) => (
                 <TicketEditor
                   ariaLabel="وصف التذكرة"
-                  placeholder="اشرح المطلوب بالتفصيل: وش كنت تحاول تسوي، ووش صار، ووش المتوقع"
+                  placeholder="يُرجى شرح المطلوب بالتفصيل: ما الذي كنت تحاول القيام به، وما الذي حدث، وما المتوقع"
                   minHeightClass="min-h-36"
                   invalid={!!errors.body}
                   onChange={field.onChange}
@@ -255,7 +255,7 @@ export function NewTicketModal({ open, onClose }: { open: boolean; onClose: () =
           closeAndReset()
         }}
         title="تجاهل التذكرة؟"
-        description="ما انرسلت التذكرة بعد، واللي كتبته بيضيع إذا أغلقت النافذة."
+        description="لم تُرسَل التذكرة بعد، وسيُفقد ما كتبته عند إغلاق النافذة."
         confirmLabel="تجاهل وإغلاق"
       />
     </>

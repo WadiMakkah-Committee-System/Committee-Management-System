@@ -779,7 +779,7 @@ async def add_reply(
     if body is not None and len(body) > REPLY_MAX:
         raise ValueError(f"الرد أطول من {REPLY_MAX} حرف")
     if body is None and not files:
-        raise ValueError("اكتبي ردًا أو أرفقي ملفًا")
+        raise ValueError("يُرجى كتابة رد أو إرفاق ملف")
     _check_files(files)
     stored = await _store_files(f"{STORAGE_PREFIX}/{assignment.assignment_id}/replies", files)
     try:

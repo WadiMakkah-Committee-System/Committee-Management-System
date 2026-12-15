@@ -94,7 +94,7 @@ export function EntityTaskDetailPage() {
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
-    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تملكين صلاحية الاطلاع عليها" />
+    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تكون لديك صلاحية الاطلاع عليها" />
   }
   if (isError || !task) return <ErrorState onRetry={() => refetch()} />
 
@@ -366,13 +366,13 @@ export function EntityTaskDetailPage() {
           )}
           {task.can_reply && (
             <div className="flex flex-col gap-2">
-              <Textarea rows={3} value={reply} maxLength={GOV_TASK_LIMITS.reply} placeholder="اكتبي ردك..." onChange={(e) => setReply(e.target.value)} />
+              <Textarea rows={3} value={reply} maxLength={GOV_TASK_LIMITS.reply} placeholder="أدخل نص الرد..." onChange={(e) => setReply(e.target.value)} />
               <div className="flex justify-end">
                 <Button size="sm" icon={<Send size={14} />} loading={addReply.isPending} disabled={!reply.trim()} onClick={sendReply}>
                   إرسال الرد
                 </Button>
               </div>
-              <p className="text-[11px] text-text-muted">تقدرين تعدّلين ردك أو تحذفينه خلال {GOV_TASK_LIMITS.editMinutes} دقائق من إرساله.</p>
+              <p className="text-[11px] text-text-muted">يمكن تعديل الرد أو حذفه خلال {GOV_TASK_LIMITS.editMinutes} دقائق من إرساله.</p>
             </div>
           )}
         </Card>

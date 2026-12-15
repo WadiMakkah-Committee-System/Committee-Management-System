@@ -221,7 +221,7 @@ def parse_workbook(content: bytes) -> list[ParsedRow]:
     try:
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError, ValueError) as exc:
-        raise ImportFileError("الملف ليس ملف Excel صالحًا — استخدمي صيغة .xlsx من النموذج") from exc
+        raise ImportFileError("الملف ليس ملف Excel صالحًا — يُرجى استخدام صيغة .xlsx من النموذج") from exc
 
     try:
         sheet = workbook[SHEET_NAME] if SHEET_NAME in workbook.sheetnames else workbook.worksheets[0]
@@ -244,7 +244,7 @@ def parse_workbook(content: bytes) -> list[ParsedRow]:
             if not any(cells):
                 continue
             if len(parsed) >= MAX_ROWS:
-                raise ImportFileError(f"الحد الأقصى {MAX_ROWS} صف لكل ملف — قسّمي الملف لأكثر من ملف")
+                raise ImportFileError(f"الحد الأقصى {MAX_ROWS} صف لكل ملف — يُرجى تقسيم الملف إلى أكثر من ملف")
             if legacy:
                 first, middle, last, email, department, job_title, role = cells
                 parsed.append(ParsedRow(index, first, middle, last, email, job_title, "", department, role, ""))
@@ -566,7 +566,7 @@ async def _validate(db: AsyncSession, *, actor: User, rows: list[ParsedRow]):
                     RowError(
                         row.row,
                         "الإدارة",
-                        "الإدارة مطلوبة مع الإدارة الأم — لو الموظف تابع للأم مباشرة اكتبيها بعمود الإدارة",
+                        "الإدارة مطلوبة مع الإدارة الأم — إذا كان الموظف تابعًا للإدارة الأم مباشرة فيُرجى كتابتها في عمود الإدارة",
                     )
                 )
 
@@ -620,7 +620,7 @@ async def _validate(db: AsyncSession, *, actor: User, rows: list[ParsedRow]):
 
         if row.primary and row.primary != PRIMARY_YES:
             row_errors.append(
-                RowError(row.row, "الإدارة الأساسية", f"القيمة المسموحة «{PRIMARY_YES}» أو اتركيها فارغة")
+                RowError(row.row, "الإدارة الأساسية", f"القيمة المسموحة «{PRIMARY_YES}» أو تُترك فارغة")
             )
 
         if department_key is not None:
@@ -652,7 +652,7 @@ async def _validate(db: AsyncSession, *, actor: User, rows: list[ParsedRow]):
                     person.job_title_key = person.job_title_key or job_title_key
 
     if len(people) > MAX_USERS:
-        raise ImportFileError(f"الحد الأقصى {MAX_USERS} مستخدم لكل ملف — قسّمي الملف لأكثر من ملف")
+        raise ImportFileError(f"الحد الأقصى {MAX_USERS} مستخدم لكل ملف — يُرجى تقسيم الملف إلى أكثر من ملف")
 
     # ---- قواعد الشخص الواحد (عبر صفوفه) ----
     for person in people.values():
@@ -693,7 +693,7 @@ async def _validate(db: AsyncSession, *, actor: User, rows: list[ParsedRow]):
             seen.setdefault(key, r.row)
             if role is None and len(person.rows) > 1:
                 errors.append(
-                    RowError(r.row, "الدور في الإدارة", "حددي الدور — الشخص المكتوب بأكثر من صف لازم دور بكل صف")
+                    RowError(r.row, "الدور في الإدارة", "يُرجى تحديد الدور — يجب تحديد دور في كل صف للشخص المكرر في أكثر من صف")
                 )
         if primaries:
             person.primary_key = next(
@@ -708,8 +708,8 @@ async def _validate(db: AsyncSession, *, actor: User, rows: list[ParsedRow]):
                 RowError(
                     department_first_row[key],
                     "الإدارة",
-                    f"الإدارة «{name}» جديدة وستُنشأ تلقائيًا، وتحتاج مديرًا: "
-                    f"أضيفي صفًا لها دوره «{MANAGER_ROLE_LABEL}»",
+                    f"الإدارة «{name}» جديدة وستُنشأ تلقائيًا، وتحتاج إلى مدير: "
+                    f"يُرجى إضافة صف لها دوره «{MANAGER_ROLE_LABEL}»",
                 )
             )
 
@@ -1026,9 +1026,9 @@ async def build_template(db: AsyncSession) -> bytes:
         "الاسم الثلاثي والمسمى الوظيفي لازم يتطابقون بكل صفوف نفس البريد.",
         f"الإدارة الأساسية: «{PRIMARY_YES}» بصف واحد فقط للشخص (للعرض). بدونها تكون إدارة أول صف له.",
         "الإدارة الأم اختيارية: لازم تكون موجودة بالنظام. لو الإدارة جديدة تُنشأ تحتها تلقائيًا.",
-        f"الإدارة الجديدة تحتاج صف مدير دوره «{MANAGER_ROLE_LABEL}». انتبهي للإملاء: اسم مختلف = إدارة جديدة.",
+        f"تحتاج الإدارة الجديدة إلى صف مدير دوره «{MANAGER_ROLE_LABEL}». يُرجى الانتباه للإملاء: أي اسم مختلف يُعدّ إدارة جديدة.",
         "البريد المسجّل مسبقًا بالنظام يُرفض — إدارات المستخدم الحالي تُعدَّل من صفحة المستخدم.",
-        "لو فيه أي خطأ بأي صف ما يُضاف أحد، وتظهر الأخطاء برقم الصف.",
+        "إذا وُجد خطأ في أي صف فلن يُضاف أي مستخدم، وتظهر الأخطاء برقم الصف.",
     ):
         notes.append([line])
     notes.column_dimensions["A"].width = 100

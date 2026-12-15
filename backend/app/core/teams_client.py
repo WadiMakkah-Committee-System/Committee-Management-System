@@ -189,7 +189,7 @@ async def _get_access_token(client: httpx.AsyncClient, *, force_refresh: bool = 
         raise TeamsError(f"تعذّر الاتصال بخدمة تسجيل الدخول لمايكروسوفت: {exc}") from exc
     if response.status_code >= 400:
         # لا نُدرج نص الاستجابة كاملًا — قد يحوي تفاصيل حساسة عن التطبيق.
-        raise TeamsError(f"رفضت مايكروسوفت بيانات تطبيق Teams ({response.status_code}) — راجعي TEAMS_CLIENT_SECRET وصلاحيته")
+        raise TeamsError(f"رفضت Microsoft بيانات تطبيق Teams ({response.status_code}) — يُرجى مراجعة TEAMS_CLIENT_SECRET وصلاحيته")
 
     body = response.json()
     token = body["access_token"]
@@ -266,7 +266,7 @@ async def _send(
         raise TeamsNotFoundError(f"المورد غير موجود في Microsoft Teams ({message})", status_code=404)
     if response.status_code == 403:
         raise TeamsForbiddenError(
-            "رفض Microsoft Graph الطلب (403) — تأكدي من موافقة المدير على صلاحيات التطبيق "
+            "رفض Microsoft Graph الطلب (403) — يُرجى التأكد من موافقة المدير على صلاحيات التطبيق "
             f"ومن Application Access Policy لحساب المنظِّم ({message})",
             status_code=403,
         )

@@ -14,7 +14,7 @@ import { SignatureImageUpload, SignatureMethodSwitch, type SignatureMethod } fro
 
 /**
  * الهدف:
- * "توقيعي" في الملف الشخصي — المستخدم يرسم توقيعه ويحفظه في المنصة، ويقدر
+ * "التوقيع الإلكتروني" في الملف الشخصي — المستخدم يرسم توقيعه ويحفظه في المنصة، ويقدر
  * يغيّره أو يحذفه، فيوقّع به المحاضر مباشرة بدل رسمه كل مرة (قرار صاحب
  * المشروع 2026-11-15). ويقدر بدل الرسم يرفع صورة لتوقيعه وتُزال خلفيتها
  * بالخادم مع معاينة قبل الحفظ (2026-12-13).
@@ -77,7 +77,7 @@ export function MySignatureCard() {
     <Card>
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-text-primary">توقيعي</h3>
+          <h3 className="text-sm font-semibold text-text-primary">التوقيع الإلكتروني</h3>
           <p className="mt-0.5 text-xs text-text-muted">احفظ توقيعك هنا لتوقّع به المحاضر مباشرة بدل رسمه كل مرة.</p>
         </div>
         {saved && (
@@ -98,15 +98,15 @@ export function MySignatureCard() {
         <ErrorState title="تعذّر تحميل توقيعك" onRetry={() => query.refetch()} />
       ) : saved ? (
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default bg-white p-3">
-          <img src={saved.signature_image} alt="توقيعي المحفوظ" className="h-28 w-full max-w-sm object-contain" />
+          <img src={saved.signature_image} alt="التوقيع المحفوظ" className="h-28 w-full max-w-sm object-contain" />
           <p className="text-[11px] text-text-muted">آخر تحديث: {formatDateTime(saved.updated_at)}</p>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border-default px-4 py-8 text-center">
-          <p className="text-sm text-text-secondary">ما عندك توقيع محفوظ بعد.</p>
+          <p className="text-sm text-text-secondary">لا يوجد لديك توقيع محفوظ حتى الآن.</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button icon={<PenLine size={15} />} onClick={() => openEditor('draw')}>
-              رسم توقيعي
+              رسم التوقيع
             </Button>
             <Button variant="secondary" icon={<ImageUp size={15} />} onClick={() => openEditor('upload')}>
               رفع صورة التوقيع
@@ -118,7 +118,7 @@ export function MySignatureCard() {
       <Modal
         open={drawOpen}
         onClose={() => setDrawOpen(false)}
-        title={saved ? 'تغيير توقيعي' : 'إضافة توقيعي'}
+        title={saved ? 'تغيير التوقيع' : 'إضافة التوقيع'}
         description={
           method === 'draw'
             ? 'ارسم توقيعك داخل الإطار، ثم اضغط حفظ.'
@@ -176,8 +176,8 @@ export function MySignatureCard() {
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={remove}
-        title="حذف توقيعي المحفوظ؟"
-        description="المحاضر اللي وقّعتها سابقًا لا تتأثر. تقدر ترسم توقيعًا جديدًا في أي وقت."
+        title="حذف التوقيع المحفوظ؟"
+        description="لا تتأثر المحاضر التي وقّعتها سابقًا. يمكنك إضافة توقيع جديد في أي وقت."
         confirmLabel="حذف"
         loading={deleteMutation.isPending}
       />

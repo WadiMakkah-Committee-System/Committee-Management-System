@@ -259,14 +259,14 @@ export function LoginPage() {
                   className="flex items-start gap-2 rounded-sm border border-brand-primary/20 bg-brand-primary/5 px-3 py-2 text-xs text-text-secondary"
                 >
                   <Building2 size={14} className="mt-0.5 shrink-0 text-brand-primary" />
-                  <span className="flex-1">إيميل الشركة — تدخل بحسابك في Microsoft بدون كلمة مرور المنصة.</span>
+                  <span className="flex-1">البريد الإلكتروني للشركة — تسجيل الدخول بحساب Microsoft دون الحاجة إلى كلمة مرور المنصة.</span>
                   {rememberedEmail && typedUsername.trim().toLowerCase() === rememberedEmail.toLowerCase() && (
                     <button
                       type="button"
                       onClick={handleNotMe}
                       className="shrink-0 font-semibold text-brand-primary hover:underline"
                     >
-                      مو أنت؟
+                      تسجيل الدخول بحساب آخر
                     </button>
                   )}
                 </motion.div>

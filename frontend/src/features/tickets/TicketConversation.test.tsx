@@ -60,7 +60,7 @@ describe('TicketConversation', () => {
     })
     expect(screen.getByText('وصف التذكرة')).toBeInTheDocument()
     expect(screen.getByText('وصف المشكلة')).toBeInTheDocument()
-    expect(screen.getByText(/ملاحظة داخلية — ما يشوفها مقدّم الطلب/)).toBeInTheDocument()
+    expect(screen.getByText(/ملاحظة داخلية — لا تظهر لمقدّم الطلب/)).toBeInTheDocument()
   })
 
   it('مقدّم الطلب يشوف شارة "الدعم الفني" على ردود الدعم', () => {

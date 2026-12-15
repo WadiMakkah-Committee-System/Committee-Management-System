@@ -145,7 +145,7 @@ const MessageBubble = memo(function MessageBubble({
           extra={
             <span className="inline-flex items-center gap-1 font-semibold text-warning">
               <Lock size={12} />
-              ملاحظة داخلية — ما يشوفها مقدّم الطلب
+              ملاحظة داخلية — لا تظهر لمقدّم الطلب
             </span>
           }
         />
@@ -310,7 +310,7 @@ const PendingBubble = memo(function PendingBubble({
         ) : (
           <span className="mt-1 flex items-center gap-1 text-xs font-medium text-warning">
             <WifiOff size={12} />
-            بانتظار الاتصال — تنرسل تلقائيًا أول ما يرجع الإنترنت
+            بانتظار الاتصال — تُرسل تلقائيًا فور عودة الاتصال بالإنترنت
           </span>
         )}
       </div>

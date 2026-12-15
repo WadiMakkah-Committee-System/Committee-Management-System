@@ -141,7 +141,7 @@ async def _office_preview(document: Document, content: bytes) -> bytes:
             ) from exc
         except office_converter.OfficeConversionFailedError as exc:
             raise PresentationConversionError(
-                "تعذّر تجهيز الملف للعرض — تأكد إن الملف يفتح عندك وما عليه كلمة مرور، أو اعرض نسخة PDF منه"
+                "تعذّر تجهيز الملف للعرض — يُرجى التأكد من أن الملف يُفتح بشكل سليم وغير محمي بكلمة مرور، أو عرض نسخة PDF منه"
             ) from exc
         try:
             await storage_client.upload_object(path, pdf, content_type="application/pdf")
@@ -191,7 +191,7 @@ async def get_attachment_preview(
         content = await storage_client.download_object(document.storage_path)
     kind = presentable_kind(document.file_name, document.mime_type)
     if kind is None:
-        raise AttachmentNotPresentableError("هذا النوع من الملفات ما يُعرض — المدعوم: PDF وWord وPowerPoint والصور")
+        raise AttachmentNotPresentableError("لا يمكن عرض هذا النوع من الملفات — الأنواع المدعومة: PDF وWord وPowerPoint والصور")
     if kind == "pdf":
         return document, content, "application/pdf"
     if kind == "image":
@@ -216,6 +216,6 @@ async def get_presentable_attachment(
     for document, _kind, _linked_at, item_id in await query_meeting_attachments(db, meeting_id=meeting_id):
         if document.document_id == document_id:
             if presentable_kind(document.file_name, document.mime_type) is None:
-                raise AttachmentNotPresentableError("هذا النوع من الملفات ما يُعرض")
+                raise AttachmentNotPresentableError("لا يمكن عرض هذا النوع من الملفات")
             return document, item_id
     raise AttachmentNotFoundError("المرفق غير موجود ضمن هذا الاجتماع")

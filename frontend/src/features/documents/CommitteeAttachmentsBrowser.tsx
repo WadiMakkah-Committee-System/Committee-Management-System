@@ -120,7 +120,7 @@ export function CommitteeAttachmentsBrowser() {
   const selectedItemTitle = meeting?.title ?? task?.title ?? decision?.title ?? null
 
   const crumbs: { label: string; onClick?: () => void }[] = [
-    { label: 'لجاني', onClick: committee ? resetToCommittee : undefined },
+    { label: 'اللجان', onClick: committee ? resetToCommittee : undefined },
   ]
   if (committee) {
     crumbs.push({ label: committee.name, onClick: section ? resetToSection : undefined })
@@ -249,7 +249,7 @@ function CommitteesLevel({ onSelect }: { onSelect: (c: CommitteeAttachmentsCommi
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Users2 size={26} />} title="لا توجد لجان" description="اللجان اللي أنت عضو فيها بتظهر هنا" />
+      <EmptyState icon={<Users2 size={26} />} title="لا توجد لجان" description="تظهر هنا اللجان التي أنت عضو فيها" />
     )
   }
 
@@ -338,7 +338,7 @@ function MeetingsLevel({
       <EmptyState
         icon={<CalendarDays size={26} />}
         title="لا توجد اجتماعات"
-        description="ما فيه اجتماعات لهذي اللجنة بعد"
+        description="لا توجد اجتماعات لهذه اللجنة حتى الآن"
       />
     )
   }
@@ -385,7 +385,7 @@ function TasksLevel({
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => coreTasks.refetch()} />
   if (merged.length === 0) {
-    return <EmptyState icon={<ListTodo size={26} />} title="لا توجد مهام" description="ما فيه مهام لهذي اللجنة بعد" />
+    return <EmptyState icon={<ListTodo size={26} />} title="لا توجد مهام" description="لا توجد مهام لهذه اللجنة حتى الآن" />
   }
   return (
     <LevelGrid>
@@ -415,7 +415,7 @@ function DecisionsLevel({
   if (isLoading) return <LevelSkeleton />
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
-    return <EmptyState icon={<Gavel size={26} />} title="لا توجد قرارات" description="ما فيه قرارات لهذي اللجنة بعد" />
+    return <EmptyState icon={<Gavel size={26} />} title="لا توجد قرارات" description="لا توجد قرارات لهذه اللجنة حتى الآن" />
   }
   return (
     <LevelGrid>
@@ -562,7 +562,7 @@ function MeetingLevel({ meetingId }: { meetingId: string }) {
           <EmptyState
             icon={<Paperclip size={26} />}
             title="لا توجد مرفقات"
-            description="ما فيه ملفات مرفوعة لهذا الاجتماع"
+            description="لا توجد ملفات مرفوعة لهذا الاجتماع"
           />
         ) : (
           <>
@@ -648,7 +648,7 @@ function CoreTaskBundleLevel({ taskId }: { taskId: string }) {
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذي المهمة" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذه المهمة" />
     )
   }
 
@@ -703,7 +703,7 @@ function GovTaskBundleLevel({ taskId }: { taskId: string }) {
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.attachments.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذي المهمة" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذه المهمة" />
     )
   }
 
@@ -780,7 +780,7 @@ function DecisionBundleLevel({ decisionId }: { decisionId: string }) {
   if (isError) return <ErrorState onRetry={() => refetch()} />
   if (!data || data.length === 0) {
     return (
-      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="ما فيه ملفات مرفوعة لهذا القرار" />
+      <EmptyState icon={<Paperclip size={26} />} title="لا توجد مرفقات" description="لا توجد ملفات مرفوعة لهذا القرار" />
     )
   }
 

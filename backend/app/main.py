@@ -113,7 +113,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
     response = JSONResponse(
         status_code=500,
-        content={"detail": "حدث خطأ غير متوقع بالسيرفر، حاول مرة أخرى"},
+        content={"detail": "حدث خطأ غير متوقع في الخادم، يُرجى المحاولة مرة أخرى"},
     )
     allowed_origins = ["*"] if settings.ENVIRONMENT == "development" else settings.cors_origins_list
     origin = request.headers.get("origin")

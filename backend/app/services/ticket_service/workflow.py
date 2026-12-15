@@ -75,7 +75,7 @@ _MANUAL_TRANSITIONS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
-_STALE_MESSAGE = "تغيّرت التذكرة من مكان ثاني — حدّث الصفحة وحاول مرة ثانية"
+_STALE_MESSAGE = "تغيّرت التذكرة من مكان آخر — يُرجى تحديث الصفحة والمحاولة مرة أخرى"
 
 
 @dataclass
@@ -395,7 +395,7 @@ async def cancel_ticket(db: AsyncSession, *, actor: User, ticket_id: uuid.UUID) 
     if ticket.requester_id != actor.user_id:
         raise TicketNotFoundError("التذكرة غير موجودة")
     if ticket.status != _NEW:
-        raise TicketInvalidStateError("الإلغاء متاح فقط قبل ما يستلم الدعم التذكرة")
+        raise TicketInvalidStateError("الإلغاء متاح فقط قبل استلام الدعم الفني للتذكرة")
     change = await set_status(db, ticket, _CANCELLED, actor_id=actor.user_id)
     return WorkflowResult(ticket=await _commit_and_reload(db, ticket_id), status_changes=[change])
 

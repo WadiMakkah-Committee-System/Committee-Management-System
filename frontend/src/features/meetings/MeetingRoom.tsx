@@ -724,7 +724,7 @@ export function MeetingRoom({
               {recorder.status === 'recording' && recorder.silent && (
                 <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-[12px] font-medium text-warning">
                   <TimerOff size={14} className="shrink-0" />
-                  <span>التسجيل ما يلتقط أي صوت من 15 ثانية — تأكد إن المايك شغّال وإن الأعضاء يتكلمون.</span>
+                  <span>لم يُلتقط أي صوت منذ 15 ثانية — يُرجى التأكد من تشغيل الميكروفون ومن حديث الأعضاء.</span>
                 </div>
               )}
 
@@ -881,8 +881,8 @@ export function MeetingRoom({
                             : realtime.captionsState.enabled
                               ? captionsHidden
                                 ? 'إظهار الترجمة النصية'
-                                : 'إخفاء الترجمة النصية عندي'
-                              : 'الترجمة النصية مطفية (يشغّلها رئيس اللجنة)'
+                                : 'إخفاء الترجمة النصية من شاشتي'
+                              : 'الترجمة النصية متوقفة (يفعّلها رئيس اللجنة)'
                         }
                         className={
                           realtime.captionsState.enabled && !captionsHidden

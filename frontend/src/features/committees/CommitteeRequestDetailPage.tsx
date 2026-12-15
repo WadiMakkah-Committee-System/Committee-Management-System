@@ -644,7 +644,7 @@ export function CommitteeRequestDetailPage() {
         onClose={() => setReturnToAdminOpen(false)}
         onConfirm={handleReturnToAdmin}
         title="إرجاع الطلب لمقدّمه"
-        description="سيُرجَع الطلب لمقدّمه (الادمن) ليعدّله ويعيد إرساله من جديد — اذكري سبب الإرجاع."
+        description="سيُعاد الطلب إلى مقدّمه لتعديله وإعادة إرساله — يُرجى ذكر سبب الإرجاع."
         reasonLabel="سبب الإرجاع"
         confirmLabel="إرجاع الطلب"
         variant="danger"
@@ -669,7 +669,7 @@ export function CommitteeRequestDetailPage() {
         onClose={() => setReturnToOfficeOpen(false)}
         onConfirm={handleReturnToOffice}
         title="إرجاع الطلب للمكتب التنفيذي"
-        description="سيُرجَع الطلب للمكتب التنفيذي ليعدّله ويرفعه إليك مرة أخرى — هذا إجراء غير نهائي، بخلاف الرفض. اذكري سبب الإرجاع."
+        description="سيُعاد الطلب إلى المكتب التنفيذي لتعديله ورفعه إليك مرة أخرى — هذا الإجراء غير نهائي بخلاف الرفض. يُرجى ذكر سبب الإرجاع."
         reasonLabel="سبب الإرجاع"
         confirmLabel="إرجاع للمكتب"
         variant="danger"
@@ -694,7 +694,7 @@ export function CommitteeRequestDetailPage() {
         onClose={() => setRejectOpen(false)}
         onConfirm={handleReject}
         title="رفض طلب تشكيل اللجنة"
-        description="سيُرفَض الطلب نهائيًا ولا يمكن التراجع عن هذا القرار — اذكري سبب الرفض."
+        description="سيُرفض الطلب نهائيًا ولا يمكن التراجع عن هذا القرار — يُرجى ذكر سبب الرفض."
         reasonLabel="سبب الرفض"
         confirmLabel="رفض الطلب"
         variant="danger"

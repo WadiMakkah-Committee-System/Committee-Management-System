@@ -130,7 +130,7 @@ describe('DashboardPage', () => {
     expect(refetch).toHaveBeenCalled()
   })
 
-  it('ينتقل لصفحة اللجان عند الضغط على بطاقة "لجاني المصرح بها"', () => {
+  it('ينتقل لصفحة اللجان عند الضغط على بطاقة "اللجان المصرح بها"', () => {
     mockUseDashboardSummary.mockReturnValue({
       data: { ...emptySummary, committees_count: 1 },
       isLoading: false,
@@ -139,7 +139,7 @@ describe('DashboardPage', () => {
     })
     renderDashboard()
     // أول ظهور = بطاقة الإحصاء (العنوان يتكرر بقسم اللجان أسفلها).
-    fireEvent.click(screen.getAllByText('لجاني المصرح بها')[0])
+    fireEvent.click(screen.getAllByText('اللجان المصرح بها')[0])
     expect(mockNavigate).toHaveBeenCalledWith('/committees/approved')
   })
 
