@@ -32,9 +32,10 @@
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background import run_detached
@@ -49,6 +50,7 @@ from app.services.committee_access import CommitteeAccess
 from app.services.meeting_service.errors import MeetingForbiddenError, MeetingNotFoundError
 from app.services.meeting_service.loading import load_committee
 from app.modules.governance.models import (
+    TASK_REPLY_EDIT_WINDOW_MINUTES,
     GovEntity,
     GovEntityTask,
     GovEntityType,
@@ -70,6 +72,7 @@ from app.modules.governance.task_schemas import (
     GovTaskOut,
     GovTaskReplyOut,
 )
+from app.modules.governance.task_schemas import GovTaskReplyEdit
 from app.services import audit_service
 
 STATUS_LABELS_AR = {"todo": "جديدة", "in_progress": "قيد التنفيذ", "on_hold": "معلّقة", "completed": "مكتملة"}
@@ -167,6 +170,20 @@ async def _load_visible(db: AsyncSession, actor: User, task_id: uuid.UUID):
 
 def _event(task_id: uuid.UUID, event_type: str, actor_id: uuid.UUID, **details) -> GovTaskEvent:
     return GovTaskEvent(task_id=task_id, event_type=event_type, actor_id=actor_id, details=details)
+
+
+def _db_message(exc: Exception, default: str) -> str:
+    """رسالة القاعدة العربية من trigger (check_violation) بدل نص داخلي — نفس نمط decision_services._db_message."""
+    cause = getattr(getattr(exc, "orig", None), "__cause__", None)
+    text = getattr(cause, "message", None) or str(getattr(exc, "orig", "") or "")
+    for marker in ("الرد", "انتهت مهلة"):
+        if marker in text:
+            return text.split("\n")[0].replace("ERROR:", "").strip()
+    return default
+
+
+def _editable_until(reply: GovTaskReply) -> datetime:
+    return reply.created_at + timedelta(minutes=TASK_REPLY_EDIT_WINDOW_MINUTES)
 
 
 # ------------------------------------------------------------ assign
@@ -354,18 +371,27 @@ async def get_task_detail(db: AsyncSession, *, actor: User, task_id: uuid.UUID) 
     # جهة الرد: هل الكاتب من طرف المرسل (المنشئ أو حامل الإسناد بلجنته)؟
     sender_side = await access.sender_side_users(db, task)
     base = _to_out(task, scope, names, secretaries, len(replies))
+    now = datetime.now(UTC)
+
+    def _reply_out(r: GovTaskReply) -> GovTaskReplyOut:
+        deleted = r.deleted_at is not None
+        until = _editable_until(r)
+        mine = r.author_id == actor.user_id
+        return GovTaskReplyOut(
+            reply_id=r.reply_id,
+            body=None if deleted else r.body,
+            author=_person(r.author_id, names),
+            author_side="outgoing" if r.author_id in sender_side else "incoming",
+            is_edited=r.edited_at is not None,
+            is_deleted=deleted,
+            can_edit=mine and not deleted and now < until,
+            editable_until=until if mine and not deleted and now < until else None,
+            created_at=r.created_at,
+        )
+
     return GovTaskDetailOut(
         **base,
-        replies=[
-            GovTaskReplyOut(
-                reply_id=r.reply_id,
-                body=r.body,
-                author=_person(r.author_id, names),
-                author_side="outgoing" if r.author_id in sender_side else "incoming",
-                created_at=r.created_at,
-            )
-            for r in replies
-        ],
+        replies=[_reply_out(r) for r in replies],
         attachments=[
             GovTaskAttachmentOut(
                 attachment_id=a.attachment_id,
@@ -454,8 +480,56 @@ async def add_reply(db: AsyncSession, *, actor: User, task_id: uuid.UUID, body: 
         body=reply.body,
         author=_person(actor.user_id, names),
         author_side="outgoing" if from_sender else "incoming",
+        can_edit=True,
+        editable_until=_editable_until(reply),
         created_at=reply.created_at,
     )
+
+
+async def _own_reply(db: AsyncSession, actor: User, task_id: uuid.UUID, reply_id: uuid.UUID):
+    """الرد لازم يكون من نفس المهمة المرئية، ومن كتابة المستخدم، وغير محذوف، وضمن المهلة."""
+    task, scope = await _load_visible(db, actor, task_id)
+    reply = await db.get(GovTaskReply, reply_id)
+    if reply is None or reply.task_id != task.task_id:
+        raise GovTaskNotFound()
+    if reply.author_id != actor.user_id:
+        raise GovTaskForbidden("تعديل الرد وحذفه لصاحبه فقط")
+    if reply.deleted_at is not None:
+        raise ValueError("الرد محذوف")
+    if datetime.now(UTC) >= _editable_until(reply):
+        raise ValueError(f"انتهت مهلة تعديل الرد أو حذفه ({TASK_REPLY_EDIT_WINDOW_MINUTES} دقائق)")
+    return task, reply
+
+
+async def edit_reply(
+    db: AsyncSession, *, actor: User, task_id: uuid.UUID, reply_id: uuid.UUID, body: str
+) -> GovTaskDetailOut:
+    """تعديل نص الرد خلال المهلة (صاحبه فقط). النص القديم يُحفظ في مسار المهمة للتدقيق."""
+    task, reply = await _own_reply(db, actor, task_id, reply_id)
+    if body == reply.body:
+        return await get_task_detail(db, actor=actor, task_id=task_id)
+    old_body = reply.body
+    reply.body = body
+    db.add(_event(task.task_id, "reply_edited", actor.user_id, reply_id=str(reply.reply_id), old_body=old_body))
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ValueError(_db_message(exc, "تعذّر تعديل الرد")) from exc
+    return await get_task_detail(db, actor=actor, task_id=task_id)
+
+
+async def delete_reply(db: AsyncSession, *, actor: User, task_id: uuid.UUID, reply_id: uuid.UUID) -> GovTaskDetailOut:
+    """حذف الرد خلال المهلة (صاحبه فقط) — حذف ناعم: يختفي نصه من المنصة ويبقى للتدقيق."""
+    task, reply = await _own_reply(db, actor, task_id, reply_id)
+    reply.deleted_at = datetime.now(UTC)
+    db.add(_event(task.task_id, "reply_deleted", actor.user_id, reply_id=str(reply.reply_id)))
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ValueError(_db_message(exc, "تعذّر حذف الرد")) from exc
+    return await get_task_detail(db, actor=actor, task_id=task_id)
 
 
 async def add_attachment(

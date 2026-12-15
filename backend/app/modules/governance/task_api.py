@@ -9,6 +9,8 @@
 - GET  /tasks/{id}                             التفاصيل + الردود + المرفقات + المسار     (200 / 404)
 - PATCH /tasks/{id}/status                     تغيير الحالة (الجهة المستلمة)  (200 / 403 / 404)
 - POST /tasks/{id}/replies                     رد (الطرفان)                 (201 / 403 / 404)
+- PATCH /tasks/{id}/replies/{rid}               تعديل رد خلال المهلة (صاحبه)  (200 / 400 / 403 / 404)
+- DELETE /tasks/{id}/replies/{rid}              حذف رد خلال المهلة (صاحبه)   (200 / 400 / 403 / 404)
 - POST /tasks/{id}/attachments                 مرفق (الجهة المستلمة)   (201 / 400 / 403 / 404)
 - GET  /tasks/{id}/attachments/{aid}/download  تنزيل (كل من يرى المهمة)          (200 / 404)
 
@@ -39,6 +41,7 @@ from app.modules.governance.task_schemas import (
     GovTaskDetailOut,
     GovTaskOut,
     GovTaskReplyCreate,
+    GovTaskReplyEdit,
     GovTaskReplyOut,
     GovTaskStatusUpdate,
 )
@@ -123,6 +126,30 @@ async def add_reply(
 ) -> GovTaskReplyOut:
     try:
         return await svc.add_reply(db, actor=current_user, task_id=task_id, body=payload.body)
+    except _ERRORS as exc:
+        raise _http(exc) from exc
+
+
+@router.patch("/{task_id}/replies/{reply_id}", response_model=GovTaskDetailOut)
+async def edit_reply(
+    task_id: uuid.UUID,
+    reply_id: uuid.UUID,
+    payload: GovTaskReplyEdit,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> GovTaskDetailOut:
+    try:
+        return await svc.edit_reply(db, actor=current_user, task_id=task_id, reply_id=reply_id, body=payload.body)
+    except _ERRORS as exc:
+        raise _http(exc) from exc
+
+
+@router.delete("/{task_id}/replies/{reply_id}", response_model=GovTaskDetailOut)
+async def delete_reply(
+    task_id: uuid.UUID, reply_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> GovTaskDetailOut:
+    try:
+        return await svc.delete_reply(db, actor=current_user, task_id=task_id, reply_id=reply_id)
     except _ERRORS as exc:
         raise _http(exc) from exc
 
