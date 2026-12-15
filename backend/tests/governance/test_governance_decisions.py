@@ -584,3 +584,43 @@ async def test_roles_screen_round_trip_when_module_disabled(client, auth_headers
         r=chair_role,
     )
     assert kept.scalar() == 3
+
+
+async def test_non_governance_committee_stays_normal(client, gov_client, auth_headers, roles_by_name) -> None:
+    """
+    طلب صاحبة المشروع 2026-12-15: حتى والوحدة شغّالة، اللجنة اللي مو معرّفة كجهة تبقى عادية —
+    رئيسها ما يطلع له إسناد ولا تعميم ولا تبويب "قرارات الاجتماعات" (مثل د. عبدالعزيز،
+    رئيس لجنة تقييم الفرص والعروض). لجان الحوكمة ما تتأثر.
+    """
+    w = await _world(client, gov_client, auth_headers, roles_by_name)
+    khalifa = await _create_user_with_role(client, auth_headers, roles_by_name, username="khalifa", role_name="admin")
+    kh_mem = await _create_user_with_role(client, auth_headers, roles_by_name, username="kh_mem", role_name="admin")
+    office = await _create_user_with_role(
+        client, auth_headers, roles_by_name, username="office_kh", role_name="executive_office_manager"
+    )
+    payload = _permanent_payload(khalifa[1], name="لجنة تقييم الفرص والعروض")
+    payload["proposed_member_ids"] = [khalifa[1], kh_mem[1]]
+    created = await client.post("/api/v1/committee-requests", json=payload, headers=auth_headers)
+    assert created.status_code == 201, created.text
+    other_id = await _approve(client, {"office_headers": office[0], "admin_headers": auth_headers}, created.json()["request_id"])
+    kh = await _login(client, "khalifa")
+    decision_id = await _decision(client, {**w, "other_id": other_id, "inv_chair": kh}, committee="other", title="قرار لجنة عادية")
+
+    async def flags(headers) -> dict:
+        return (await client.get("/api/v1/users/me", headers=headers)).json()["feature_flags"]
+
+    kh_flags = await flags(kh)
+    assert kh_flags["governance_member"] is False and kh_flags["decisions_inbox"] is False
+    assert (await gov_client.get(f"{ASG}/options", headers=kh)).json() == []
+    panel = (await gov_client.get(f"{GOV}/decision-panel/{decision_id}", headers=kh)).json()
+    assert panel["can_share"] is False and panel["can_assign"] is False
+    shared = await gov_client.post(SHARES, json={"decision_id": decision_id, "all_members": True, "user_ids": []}, headers=kh)
+    assert shared.status_code == 403, shared.text
+
+    # لجان الحوكمة زي ما هي: رئيس المجلس يعمّم، وعضو المجلس العادي من هيكل الحوكمة.
+    assert (await flags(w["board_chair"]))["governance_member"] is True
+    assert (await flags(w["board_mem"]))["governance_member"] is True
+    assert (await flags(w["outsider"]))["governance_member"] is False
+    board_decision = await _decision(client, w)
+    board_panel = (await gov_client.get(f"{GOV}/decision-panel/{board_decision}", headers=w["board_chair"])).json()
+    assert board_panel["can_share"] is True and board_panel["can_assign"] is True

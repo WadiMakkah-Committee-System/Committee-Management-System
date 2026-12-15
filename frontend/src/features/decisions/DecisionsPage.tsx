@@ -51,11 +51,14 @@ export function DecisionsPage() {
   /**
    * تبويبات الوحدات المفعلة (moduleTabsFor — 2026-12-06): "كل القرارات" تبويب النواة الأول.
    * من ما يملك قرارات اللجان (لا صلاحية ولا عضوية) ويوصله قرار مسند يشوف التبويبات
-   * المستقلة (standalone) بس. بدون وحدات: الصفحة كما هي تمامًا بلا شريط تبويبات.
+   * المستقلة (standalone) بس. والتبويب اللي له requiresFlag يظهر بس لمن علمه true.
+   * بدون وحدات (أو بلا تبويب مسموح): الصفحة كما هي تمامًا بلا شريط تبويبات.
    */
   const enabledModules = useEnabledModules()
   const hasCoreAccess = !!user && (user.permissions.includes('decisions.view') || user.has_any_committee_membership)
-  const moduleTabs = moduleTabsFor('decisions.page', enabledModules).filter((t) => hasCoreAccess || t.standalone)
+  const moduleTabs = moduleTabsFor('decisions.page', enabledModules).filter(
+    (t) => (hasCoreAccess || t.standalone) && (!t.requiresFlag || !!user?.feature_flags?.[t.requiresFlag]),
+  )
   const [searchParams, setSearchParams] = useSearchParams()
   const tabKeys = [...(hasCoreAccess ? ['all'] : []), ...moduleTabs.map((t) => t.key)]
   const requestedTab = searchParams.get('tab') ?? ''

@@ -58,6 +58,19 @@ class DecisionScope:
         return self.base.user_id
 
 
+async def governance_committee_ids(db: AsyncSession, among: set[uuid.UUID] | None = None) -> set[uuid.UUID]:
+    """
+    لجان الحوكمة: اللجان المعرّفة كجهة مفعّلة في "مسارات الإسناد". باقي اللجان تبقى عادية
+    (بدون إسناد ولا تعميم) حتى والوحدة شغّالة. among: يحصر البحث (ويرجع فاضي إذا فاضي).
+    """
+    if among is not None and not among:
+        return set()
+    stmt = select(GovEntity.committee_id).where(GovEntity.committee_id.is_not(None), GovEntity.is_active.is_(True))
+    if among is not None:
+        stmt = stmt.where(GovEntity.committee_id.in_(among))
+    return set((await db.execute(stmt)).scalars().all())
+
+
 async def load_decision_scope(db: AsyncSession, user: User) -> DecisionScope:
     """
     الهدف: حساب علاقة المستخدم بالجهات وصلاحيات القرارات.
@@ -66,7 +79,10 @@ async def load_decision_scope(db: AsyncSession, user: User) -> DecisionScope:
     """
     scope = DecisionScope(base=await access.load_scope(db, user))
     scope.assign_committees = await access._committees_with_code(db, user.user_id, ASSIGN)  # noqa: SLF001
-    scope.share_committees = await access._committees_with_code(db, user.user_id, SHARE)  # noqa: SLF001
+    # التعميم في لجان الحوكمة بس (لجنة معرّفة كجهة مفعّلة) — رئيس أو أمين لجنة عادية ما يطلع
+    # له "تعميم قرار" حتى لو دوره فيه الصلاحية (طلب صاحبة المشروع 2026-12-15).
+    share_codes = await access._committees_with_code(db, user.user_id, SHARE)  # noqa: SLF001
+    scope.share_committees = share_codes & await governance_committee_ids(db, share_codes)
     scope.respond_committees = await access._committees_with_code(db, user.user_id, RESPOND)  # noqa: SLF001
     if DEPARTMENT_RESPOND in user.permission_codes:
         # إدارات الدور الحالي (دور بلا تعيينات = الإدارة الأساسية) — راجعي User.department_ids_for_scope.
