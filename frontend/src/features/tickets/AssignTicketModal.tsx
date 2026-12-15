@@ -68,7 +68,7 @@ export function AssignTicketModal({
       onClose={close}
       size="sm"
       title={ticket.assignee ? 'إعادة إسناد التذكرة' : 'إسناد التذكرة'}
-      description="اختر عضو الدعم المسؤول — يوصله إشعار ويُسجَّل بسجل التذكرة"
+      description="اختر عضو الدعم المسؤول — يصله إشعار ويُسجَّل ذلك في سجل التذكرة"
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={assignMutation.isPending}>
@@ -93,7 +93,7 @@ export function AssignTicketModal({
       ) : membersQuery.isError ? (
         <p className="text-sm text-danger">{extractErrorMessage(membersQuery.error)}</p>
       ) : members.length === 0 ? (
-        <p className="text-sm text-text-muted">ما فيه أعضاء دعم فني نشطين حاليًا.</p>
+        <p className="text-sm text-text-muted">لا يوجد أعضاء دعم فني نشطون حاليًا.</p>
       ) : (
         <div role="radiogroup" aria-label="أعضاء الدعم الفني" className="flex flex-col gap-1 rounded-sm border border-border-default p-1">
           {members.map((member) => {

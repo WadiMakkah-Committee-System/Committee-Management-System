@@ -410,7 +410,7 @@ async def update_request(
         is_owner = request.requested_by == actor.user_id
         if not actor.is_super_admin and not is_owner:
             raise CommitteeRequestForbiddenError(
-                "لا يقدر إلا مقدّم الطلب على تعديله بهذه الحالة"
+                "لا يمكن تعديل الطلب في هذه الحالة إلا من مقدّمه"
             )
     elif request.status in (
         CommitteeRequestStatus.submitted,
@@ -514,7 +514,7 @@ async def submit_request(
             "لا يمكن إرسال طلب ليس بحالة مسودة أو مُعاد"
         )
     if request.requested_by != actor.user_id and not actor.is_super_admin:
-        raise CommitteeRequestForbiddenError("لا يقدر إلا مقدّم الطلب على إرساله")
+        raise CommitteeRequestForbiddenError("لا يمكن إرسال الطلب إلا من مقدّمه")
 
     from_status = request.status
 

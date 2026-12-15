@@ -48,7 +48,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'لوحة التحكم', icon: LayoutDashboard, path: '/dashboard' },
   {
-    label: 'المستخدمين',
+    label: 'إدارة المستخدمين',
     icon: Users,
     children: [
       { label: 'الأدوار والصلاحيات', icon: ShieldQuestion, path: '/users/roles', superAdminOnly: true },
@@ -99,11 +99,11 @@ const NAV_ITEMS: NavItem[] = [
     path: '/documents/search',
     requiredPermission: ['documents.search_all_agent'],
   },
-  // نظام التذاكر (claude/tickets_spec.md): "تذاكري" لمقدّم الطلب، وصندوق الدعم
+  // نظام التذاكر (claude/tickets_spec.md): "التذاكر" لمقدّم الطلب، وصندوق الدعم
   // لمن يملك "عرض جميع التذاكر" (دور "دعم فني" ينشئه السوبر أدمن).
-  { label: 'تذاكري', icon: Ticket, path: '/tickets', requiredPermission: ['tickets.create'] },
+  { label: 'التذاكر', icon: Ticket, path: '/tickets', requiredPermission: ['tickets.create'] },
   {
-    label: 'تذاكر الدعم الفني',
+    label: 'إدارة التذاكر',
     icon: Headset,
     path: '/support/tickets',
     requiredPermission: ['tickets.view_all'],

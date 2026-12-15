@@ -60,7 +60,7 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!committeeId || !targetId) return setError('اختاري اللجنة المُسنِدة والجهة المستلمة')
+    if (!committeeId || !targetId) return setError('يُرجى اختيار اللجنة المُسنِدة والجهة المستلمة')
     if (title.trim().length < 2) return setError('عنوان المهمة قصير جدًا')
     if (startDate && endDate && endDate < startDate) return setError('تاريخ النهاية قبل تاريخ البداية')
     create.mutate(
@@ -118,7 +118,7 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
               setTargetId('')
               setError(null)
             }}
-            placeholder="اختاري..."
+            placeholder="اختر..."
             options={options.map((o) => ({ value: o.committee_id, label: o.committee_name }))}
           />
         )}
@@ -130,7 +130,7 @@ export function AssignEntityTaskModal({ open, onClose, options }: Props) {
             setTargetId(e.target.value)
             setError(null)
           }}
-          placeholder="اختاري..."
+          placeholder="اختر..."
           options={targets.map((t) => ({ value: t.entity_id, label: t.name_ar }))}
         />
         <Input label="عنوان المهمة" required value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} />

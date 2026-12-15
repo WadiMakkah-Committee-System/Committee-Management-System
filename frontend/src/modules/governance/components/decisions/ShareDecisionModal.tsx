@@ -48,7 +48,7 @@ export function ShareDecisionModal({ open, onClose, decisionId, members }: Props
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!allMembers && selected.size === 0) return setError('اختاري عضوًا واحدًا على الأقل أو كل الأعضاء')
+    if (!allMembers && selected.size === 0) return setError('يُرجى اختيار عضو واحد على الأقل أو جميع الأعضاء')
     share.mutate(
       { decision_id: decisionId, all_members: allMembers, user_ids: allMembers ? [] : [...selected] },
       {
@@ -66,7 +66,7 @@ export function ShareDecisionModal({ open, onClose, decisionId, members }: Props
       open={open}
       onClose={onClose}
       title="تعميم قرار"
-      description="يوصل القرار لأعضاء اللجنة للاطلاع فقط — بدون ردود ولا حالة"
+      description="يصل القرار إلى أعضاء اللجنة للاطلاع فقط — دون ردود أو حالة"
       size="sm"
       footer={
         <>

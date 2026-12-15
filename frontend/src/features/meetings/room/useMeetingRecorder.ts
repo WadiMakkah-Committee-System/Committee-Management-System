@@ -193,7 +193,7 @@ export function useMeetingRecorder(
     if (status !== 'idle') return
     const mimeType = pickMimeType()
     if (!mimeType) {
-      setError('المتصفح ما يدعم التسجيل — استخدم Chrome أو Edge أو Safari حديث.')
+      setError('المتصفح لا يدعم التسجيل — يُرجى استخدام إصدار حديث من Chrome أو Edge أو Safari.')
       return
     }
     setError(null)

@@ -125,7 +125,7 @@ def _handle_errors(exc: Exception) -> Exception:
         if isinstance(exc, acs_client.AcsNotConfiguredError):
             return HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="الانضمام من داخل المنصة غير مُهيّأ بعد (ACS_CONNECTION_STRING) — استخدم فتح في تيمز",
+                detail="الانضمام من داخل المنصة غير مُهيّأ بعد (ACS_CONNECTION_STRING) — يُرجى استخدام «فتح في تطبيق تيمز»",
             )
         return HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

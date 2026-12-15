@@ -195,8 +195,8 @@ def _assert_public_category_consistency(
     """
     if category is not None and category.scope == "department" and is_public:
         raise DocumentValidationError(
-            "لا يمكن جعل الوثيقة عامة (متاحة للجميع) وتصنيفها في نفس الوقت "
-            "خاص بإدارة معينة — إمّا اختاري تصنيفًا عامًا، أو ألغي خيار "
+            "لا يمكن أن تكون الوثيقة عامة (متاحة للجميع) وتصنيفها خاص بإدارة معينة "
+            "في الوقت نفسه — يُرجى اختيار تصنيف عام، أو إلغاء خيار "
             '"إتاحة الوثيقة للجميع"'
         )
 

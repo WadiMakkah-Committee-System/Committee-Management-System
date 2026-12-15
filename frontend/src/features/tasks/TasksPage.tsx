@@ -312,7 +312,7 @@ export function TasksPage() {
             {showCommitteeFilter && (
               <div className="w-full sm:w-56">
                 <Select
-                  aria-label="فلتر اللجنة"
+                  aria-label="تصفية حسب اللجنة"
                   value={selectedCommitteeId}
                   onChange={(e) => setSelectedCommitteeId(e.target.value)}
                   options={[{ value: 'all', label: 'كل اللجان' }, ...visibleCommitteeOptions]}
@@ -351,7 +351,7 @@ export function TasksPage() {
                       : 'text-text-muted hover:text-text-primary',
                   )}
                 >
-                  مهامي
+                  المسندة إليّ
                 </button>
               </div>
             )}

@@ -255,7 +255,7 @@ export function GuestJoinPage() {
               error={error ?? undefined}
             />
             <p className="text-xs text-text-muted">
-              بعد كتابة اسمك ستجرّب المايك والكاميرا، ثم تنتظر حتى يقبلك أحد الحاضرين.
+              بعد كتابة اسمك ستختبر الميكروفون والكاميرا، ثم تنتظر حتى يقبل أحد الحاضرين دخولك.
             </p>
             <Button type="submit" icon={<DoorOpen size={16} />} loading={submitting}>
               متابعة

@@ -430,7 +430,7 @@ export function DecisionDetailPage() {
                   value={abstainReasonText}
                   onChange={(e) => setAbstainReasonText(e.target.value)}
                   rows={2}
-                  placeholder="اذكري سبب امتناعك عن التصويت..."
+                  placeholder="يُرجى ذكر سبب الامتناع عن التصويت..."
                 />
                 <div className="flex items-center gap-2">
                   <Button size="sm" onClick={handleAbstainConfirm} loading={castVoteMutation.isPending}>

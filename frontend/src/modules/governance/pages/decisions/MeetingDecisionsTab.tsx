@@ -53,7 +53,7 @@ export default function MeetingDecisionsTab() {
       <EmptyState
         icon={<CalendarClock size={26} />}
         title="لا توجد قرارات من الاجتماعات بعد"
-        description="القرارات اللي تنعمل داخل الاجتماعات تظهر هنا مجمّعة حسب الاجتماع"
+        description="تظهر هنا القرارات المتخذة داخل الاجتماعات مجمّعة حسب الاجتماع"
       />
     )
   }

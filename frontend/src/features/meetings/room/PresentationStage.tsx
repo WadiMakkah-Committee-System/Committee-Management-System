@@ -231,7 +231,7 @@ export function PresentationStage({
         <div className="m-auto flex flex-col items-center gap-3 text-center text-white/70">
           <Loader2 size={28} className="animate-spin" />
           <p className="text-sm">{kind === 'office' ? 'جاري تجهيز الملف للعرض...' : 'جاري تحميل الملف...'}</p>
-          {kind === 'office' && <p className="text-xs text-white/40">أول عرض لملف Word أو PowerPoint قد ياخذ ثواني</p>}
+          {kind === 'office' && <p className="text-xs text-white/40">قد يستغرق العرض الأول لملف Word أو PowerPoint بضع ثوانٍ</p>}
         </div>
       ) : kind === 'image' ? (
         <ImageView blob={fileQuery.data} />
@@ -274,7 +274,7 @@ export function PresentationStage({
                 type="button"
                 onClick={onHide}
                 className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-white transition-all hover:bg-white/15 active:scale-95"
-                title="إخفاء العرض عندك فقط والرجوع للفيديو"
+                title="إخفاء العرض من شاشتك فقط والعودة إلى الفيديو"
               >
                 <EyeOff size={14} />
                 إخفاء

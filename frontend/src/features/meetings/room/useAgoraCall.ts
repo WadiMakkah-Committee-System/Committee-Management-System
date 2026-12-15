@@ -240,7 +240,7 @@ export function useAgoraCall(meetingId: string, options: { nameOf: (userId: stri
         setMicMuted(!prefs.micOn)
         setAudioVersion((v) => v + 1)
       } catch {
-        issues.push('ما قدرنا نشغّل المايك — تأكد من إذن المتصفح')
+        issues.push('تعذّر تشغيل الميكروفون — يُرجى التأكد من إذن المتصفح')
         setMicMuted(true)
       }
       if (prefs.cameraOn) {

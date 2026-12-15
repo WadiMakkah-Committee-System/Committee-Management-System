@@ -72,7 +72,7 @@ export function EntityFormModal({ open, onClose, entity, onCreate, onUpdate, loa
       if (entity.entity_type === 'user' && targetId && targetId !== entity.user_id) payload.user_id = targetId
       return onUpdate(payload)
     }
-    if (!targetId) return setError('اختاري الجهة المطلوبة')
+    if (!targetId) return setError('يُرجى اختيار الجهة المطلوبة')
     const key = type === 'committee' ? 'committee_id' : type === 'user' ? 'user_id' : 'department_id'
     onCreate({ entity_type: type, [key]: targetId, ...(trimmed ? { name_ar: trimmed } : {}) })
   }
@@ -122,7 +122,7 @@ export function EntityFormModal({ open, onClose, entity, onCreate, onUpdate, loa
               setTargetId(e.target.value)
               setError(null)
             }}
-            placeholder="اختاري..."
+            placeholder="اختر..."
             options={targetOptions}
           />
         )}

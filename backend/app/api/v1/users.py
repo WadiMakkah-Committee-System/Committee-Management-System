@@ -401,7 +401,7 @@ def _row_errors_http(exc: "user_import_service.ImportValidationError") -> HTTPEx
     return HTTPException(
         status.HTTP_400_BAD_REQUEST,
         detail={
-            "message": f"لم يُضف أي مستخدم — الملف يحتوي {len(exc.errors)} خطأ، صحّحيها وأعيدي الرفع",
+            "message": f"لم يُضف أي مستخدم — يحتوي الملف على {len(exc.errors)} خطأ، يُرجى تصحيحها وإعادة الرفع",
             "errors": [ImportRowErrorOut(**vars(e)).model_dump() for e in exc.errors],
         },
     )
@@ -490,7 +490,7 @@ async def import_users(
         await db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            detail="تعارض مع بيانات أُضيفت للتو (بريد أو اسم مستخدم) — لم يُضف أحد، أعيدي رفع الملف",
+            detail="يوجد تعارض مع بيانات أُضيفت للتو (بريد أو اسم مستخدم) — لم يُضف أي مستخدم، يُرجى إعادة رفع الملف",
         ) from exc
 
     run_detached(

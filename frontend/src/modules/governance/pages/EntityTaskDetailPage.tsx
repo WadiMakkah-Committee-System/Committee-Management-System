@@ -67,7 +67,7 @@ export function EntityTaskDetailPage() {
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
-    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تملكين صلاحية الاطلاع عليها" />
+    return <EmptyState icon={<Users2 size={26} />} title="المهمة غير موجودة" description="قد لا تكون لديك صلاحية الاطلاع عليها" />
   }
   if (isError || !task) return <ErrorState onRetry={() => refetch()} />
 
@@ -262,7 +262,7 @@ export function EntityTaskDetailPage() {
           )}
           {task.can_reply && (
             <div className="flex flex-col gap-2">
-              <Textarea rows={3} value={reply} maxLength={5000} placeholder="اكتبي ردك..." onChange={(e) => setReply(e.target.value)} />
+              <Textarea rows={3} value={reply} maxLength={5000} placeholder="أدخل نص الرد..." onChange={(e) => setReply(e.target.value)} />
               <div className="flex justify-end">
                 <Button size="sm" icon={<Send size={14} />} loading={addReply.isPending} disabled={!reply.trim()} onClick={sendReply}>
                   إرسال الرد

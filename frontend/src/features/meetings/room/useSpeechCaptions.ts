@@ -124,10 +124,10 @@ export function useSpeechCaptions(options: {
       recognition.onerror = (event) => {
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
           stopped = true
-          setError('المتصفح منع الترجمة النصية من استخدام المايك — اسمح بالإذن وأعد المحاولة.')
+          setError('منع المتصفح الترجمة النصية من استخدام الميكروفون — يُرجى منح الإذن وإعادة المحاولة.')
         } else if (event.error === 'language-not-supported') {
           stopped = true
-          setError('المتصفح ما يدعم التعرف على الكلام العربي.')
+          setError('المتصفح لا يدعم التعرّف على الكلام العربي.')
         }
         // no-speech / network / aborted ⇒ onend يعيد التشغيل.
       }
@@ -154,7 +154,7 @@ export function useSpeechCaptions(options: {
   }, [active])
 
   // تُشتق وقت العرض (بدل setState داخل effect): مطفية ⇒ لا سطر ولا خطأ.
-  const unsupportedError = supported ? null : 'الترجمة النصية تحتاج متصفح Chrome أو Edge — متصفحك الحالي ما يدعمها.'
+  const unsupportedError = supported ? null : 'تتطلب الترجمة النصية متصفح Chrome أو Edge — المتصفح الحالي لا يدعمها.'
   return {
     ownLine: active ? ownLine : null,
     error: options.enabled ? (unsupportedError ?? error) : null,

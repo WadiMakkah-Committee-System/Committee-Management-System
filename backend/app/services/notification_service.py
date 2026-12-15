@@ -1305,7 +1305,7 @@ async def notify_minutes_sent_for_signature(
         [s.user_id for s in minutes.signatures],
         event_type="minutes_sent_for_signature",
         title=f"محضر بانتظار توقيعك: {meeting.title}",
-        body="راجعي محضر الاجتماع ووقّعيه إلكترونيًا.",
+        body="يُرجى مراجعة محضر الاجتماع وتوقيعه إلكترونيًا.",
         related_entity_type="meeting",
         related_entity_id=meeting.meeting_id,
         exclude_user_id=actor_user_id,

@@ -94,7 +94,7 @@ export function AssignmentDetailPage() {
 
   if (isLoading) return <PageSpinner />
   if (isError && isNotFound(error)) {
-    return <EmptyState icon={<Forward size={26} />} title="القرار المسند غير موجود" description="قد لا تملكين صلاحية الاطلاع عليه" />
+    return <EmptyState icon={<Forward size={26} />} title="القرار المسند غير موجود" description="قد لا تكون لديك صلاحية الاطلاع عليه" />
   }
   if (isError || !a) return <ErrorState onRetry={() => refetch()} />
   const assignment = a
@@ -403,7 +403,7 @@ export function AssignmentDetailPage() {
                 rows={3}
                 value={body}
                 maxLength={GOV_DECISION_LIMITS.reply}
-                placeholder="اكتبي ردك..."
+                placeholder="أدخل نص الرد..."
                 onChange={(e) => setBody(e.target.value)}
               />
               <FilePicker files={files} onChange={setFiles} label="مرفقات الرد (اختياري)" disabled={addReply.isPending} />
@@ -418,7 +418,7 @@ export function AssignmentDetailPage() {
                   إرسال
                 </Button>
               </div>
-              <p className="text-[11px] text-text-muted">تقدرين تعدّلين ردك أو تحذفينه خلال {GOV_DECISION_LIMITS.editMinutes} دقائق من إرساله.</p>
+              <p className="text-[11px] text-text-muted">يمكن تعديل الرد أو حذفه خلال {GOV_DECISION_LIMITS.editMinutes} دقائق من إرساله.</p>
             </div>
           )}
         </Card>

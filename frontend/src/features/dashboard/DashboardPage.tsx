@@ -137,7 +137,7 @@ function DashboardContent({
   const stats = [
     {
       key: 'committees',
-      label: 'لجاني المصرح بها',
+      label: 'اللجان المصرح بها',
       value: data.committees_count,
       icon: <Users2 size={20} />,
       tone: 'brand' as const,
@@ -153,7 +153,7 @@ function DashboardContent({
     },
     {
       key: 'decisions',
-      label: 'بانتظار تصويتي',
+      label: 'بانتظار تصويتك',
       value: data.pending_votes_count,
       icon: <Vote size={20} />,
       tone: 'orange' as const,
@@ -161,7 +161,7 @@ function DashboardContent({
     },
     {
       key: 'tasks',
-      label: 'مهامي المفتوحة',
+      label: 'المهام المفتوحة المسندة إليك',
       value: data.open_tasks_count,
       icon: <CheckSquare size={20} />,
       tone: 'purple' as const,
@@ -257,7 +257,7 @@ function CommitteesWidget({
 }) {
   return (
     <WidgetShell
-      title="لجاني المصرح بها"
+      title="اللجان المصرح بها"
       icon={<Users2 size={15} />}
       toneClass="text-brand-primary"
       count={data.committees_count}
@@ -338,14 +338,14 @@ function DecisionsWidget({
 }) {
   return (
     <WidgetShell
-      title="قرارات بانتظار تصويتي"
+      title="قرارات بانتظار تصويتك"
       icon={<Vote size={15} />}
       toneClass="text-brand-orange"
       count={items.length}
       hasItems={items.length > 0}
       emptyIcon={<Gavel size={22} />}
       emptyTitle="لا توجد قرارات بانتظارك"
-      emptyDescription="قرارات لجانك المطروحة للتصويت ولم تصوّتي عليها بعد تظهر هنا."
+      emptyDescription="تظهر هنا قرارات لجانك المطروحة للتصويت التي لم تصوّت عليها بعد."
     >
       {items.map((d, i) => (
         <motion.li
@@ -383,7 +383,7 @@ function TasksWidget({
 }) {
   return (
     <WidgetShell
-      title="مهامي المفتوحة"
+      title="المهام المفتوحة المسندة إليك"
       icon={<CheckSquare size={15} />}
       toneClass="text-brand-purple"
       count={items.length}

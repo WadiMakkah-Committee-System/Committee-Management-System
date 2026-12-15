@@ -200,7 +200,7 @@ export function AgoraMeetingStage({
       <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-[#1b2338] p-6 text-center text-white/70">
         <Loader2 size={28} className="animate-spin" />
         <p className="text-sm">جاري الاتصال بالاجتماع...</p>
-        <p className="max-w-sm text-xs text-white/40">لو طلب المتصفح إذن الكاميرا والمايك، اسمح له.</p>
+        <p className="max-w-sm text-xs text-white/40">إذا طلب المتصفح إذن استخدام الكاميرا والميكروفون، يُرجى السماح له.</p>
       </div>
     )
   }
@@ -215,7 +215,7 @@ export function AgoraMeetingStage({
           <h2 className="text-lg font-semibold text-white">
             {call.phase === 'ended' ? 'غادرت الاجتماع' : 'تعذّر الاتصال بالاجتماع'}
           </h2>
-          <p className="max-w-md text-sm text-white/60">تقدر ترجع للاجتماع في أي وقت ما دام ما انتهى.</p>
+          <p className="max-w-md text-sm text-white/60">يمكنك العودة إلى الاجتماع في أي وقت ما دام لم ينتهِ.</p>
           {call.phase === 'error' && call.errorMessage && (
             <p className="max-w-md text-sm text-danger">{call.errorMessage}</p>
           )}

@@ -6,7 +6,7 @@ import { cn, extractErrorMessage } from '@/lib/utils'
 const OPTIONS = [5, 10, 15]
 
 /**
- * "وش فاتني؟" (قرار لاما 2026-11-03): ملخص Gemini لآخر 5/10/15 دقيقة من
+ * "ملخص ما فاتك" (قرار لاما 2026-11-03): ملخص Gemini لآخر 5/10/15 دقيقة من
  * الترجمة النصية — للي دخل متأخر أو سرح شوي. يحتاج الترجمة النصية تكون
  * شغّالة (يشغّلها رئيس اللجنة)، وإلا يقول ما فيه كلام محفوظ.
  */
@@ -25,7 +25,7 @@ export function CatchUpButton({ meetingId }: { meetingId: string }) {
     try {
       const result = await fetchCatchUp(meetingId, m)
       if (result.summary) setSummary(result.summary)
-      else setMessage('ما فيه كلام محفوظ بهالفترة — الترجمة النصية لازم تكون شغّالة (يشغّلها رئيس اللجنة).')
+      else setMessage('لا يوجد حديث محفوظ خلال هذه الفترة — يجب أن تكون الترجمة النصية مفعّلة (يفعّلها رئيس اللجنة).')
     } catch (err) {
       setMessage(extractErrorMessage(err))
     } finally {
@@ -41,12 +41,12 @@ export function CatchUpButton({ meetingId }: { meetingId: string }) {
           setOpen(true)
           void load(minutes)
         }}
-        aria-label="وش فاتني؟"
-        title="وش فاتني؟"
+        aria-label="ملخص ما فاتك"
+        title="ملخص ما فاتك"
         className="flex h-11 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-[12px] font-semibold text-white transition-all hover:bg-white/20 active:scale-95"
       >
         <History size={16} />
-        وش فاتني؟
+        ملخص ما فاتك
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setOpen(false)}>
@@ -56,7 +56,7 @@ export function CatchUpButton({ meetingId }: { meetingId: string }) {
           >
             <div className="mb-3 flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-base font-semibold text-text-primary">
-                <History size={17} className="text-brand-primary" /> وش فاتني؟
+                <History size={17} className="text-brand-primary" /> ملخص ما فاتك
               </h3>
               <button type="button" onClick={() => setOpen(false)} className="rounded-sm p-1 text-text-muted hover:bg-bg-elevated">
                 <X size={16} />

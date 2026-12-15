@@ -17,10 +17,10 @@ import {
 /**
  * الهدف:
  * نافذة التوقيع الإلكتروني على المحضر (لكل القوالب) — خياران:
- * 1) التوقيع بتوقيعي المحفوظ في المنصة (يظهر فقط لو عندي توقيع محفوظ) — الخادم
+ * 1) التوقيع باستخدام التوقيع المحفوظ في المنصة (يظهر فقط لو عندي توقيع محفوظ) — الخادم
  *    يقرأ صورته بنفسه، فلا تُرسل من هنا.
  * 2) رسم التوقيع الآن، أو رفع صورة له تُزال خلفيتها بالخادم (2026-12-13)، مع
- *    خيار "احفظه للمرات الجاية" للطريقتين.
+ *    خيار "حفظ هذا التوقيع لاستخدامه لاحقًا" للطريقتين.
  *
  * المدخلات: open/onClose، meetingId، onSigned (بعد نجاح التوقيع).
  * التأثيرات الجانبية: POST /minutes/sign (وقد يحفظ "توقيعي" بالخادم).
@@ -118,7 +118,7 @@ export function SignMinutesModal({ open, onClose, meetingId, onSigned }: SignMin
           <div className="flex flex-col gap-3 rounded-md border border-border-default bg-bg-elevated p-3 sm:flex-row sm:items-center">
             <img
               src={saved.signature_image}
-              alt="توقيعي المحفوظ"
+              alt="التوقيع المحفوظ"
               className="h-20 w-full rounded-sm border border-border-default bg-white object-contain sm:w-48"
             />
             <div className="flex flex-1 flex-col gap-2">
@@ -129,7 +129,7 @@ export function SignMinutesModal({ open, onClose, meetingId, onSigned }: SignMin
                 onClick={signWithSaved}
                 className="w-fit"
               >
-                التوقيع بتوقيعي المحفوظ
+                التوقيع باستخدام التوقيع المحفوظ
               </Button>
             </div>
           </div>
@@ -166,7 +166,7 @@ export function SignMinutesModal({ open, onClose, meetingId, onSigned }: SignMin
               onChange={(e) => setSaveForLater(e.target.checked)}
               className="h-4 w-4 accent-[var(--brand-primary)]"
             />
-            {saved ? 'استبدل توقيعي المحفوظ بهذا التوقيع' : 'احفظه للمرات الجاية'}
+            {saved ? 'استبدال التوقيع المحفوظ بهذا التوقيع' : 'حفظ هذا التوقيع لاستخدامه لاحقًا'}
           </label>
         </div>
       </div>

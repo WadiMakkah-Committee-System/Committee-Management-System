@@ -401,14 +401,14 @@ export function useTeamsEmbeddedCall(
       }
       diagnostics.network.on('diagnosticChanged', recomputeNetwork)
       const issueText: Record<string, string> = {
-        microphoneNotFunctioning: 'المايك ما يشتغل',
-        microphonePermissionDenied: 'المتصفح ما سمح بالمايك',
-        noMicrophoneDevicesEnumerated: 'ما فيه مايك متصل',
+        microphoneNotFunctioning: 'الميكروفون لا يعمل',
+        microphonePermissionDenied: 'لم يسمح المتصفح باستخدام الميكروفون',
+        noMicrophoneDevicesEnumerated: 'لا يوجد ميكروفون متصل',
         cameraStartFailed: 'تعذّر تشغيل الكاميرا',
         cameraPermissionDenied: 'المتصفح ما سمح بالكاميرا',
         cameraFreeze: 'الكاميرا متجمّدة',
-        speakingWhileMicrophoneIsMuted: 'تتكلم والمايك مكتوم',
-        noSpeakerDevicesEnumerated: 'ما فيه سماعة متصلة',
+        speakingWhileMicrophoneIsMuted: 'أنت تتحدث والميكروفون مكتوم',
+        noSpeakerDevicesEnumerated: 'لا توجد سماعة متصلة',
       }
       diagnostics.media.on('diagnosticChanged', () => {
         const latest = diagnostics.media.getLatest() as Record<string, { value: unknown } | undefined>
@@ -438,7 +438,7 @@ export function useTeamsEmbeddedCall(
     try {
       const feature = call.feature(sdk.Features.Captions).captions
       if (feature.kind !== 'TeamsCaptions') {
-        setCaptionsError('الترجمة النصية غير متاحة بهالاجتماع')
+        setCaptionsError('الترجمة النصية غير متاحة في هذا الاجتماع')
         return
       }
       const captions = feature as TeamsCaptions

@@ -67,12 +67,12 @@ class GovDecisionAssignCreate(BaseModel):
         self.to_entity_ids = list(dict.fromkeys(self.to_entity_ids))
         if self.mode == "existing":
             if not self.decision_ids:
-                raise ValueError("اختاري قرارًا واحدًا على الأقل")
+                raise ValueError("يُرجى اختيار قرار واحد على الأقل")
             if self.new_decision is not None:
                 raise ValueError("القرار الجديد لا يُرسل مع اختيار قرارات موجودة")
         else:
             if self.new_decision is None:
-                raise ValueError("اكتبي بيانات القرار الجديد")
+                raise ValueError("يُرجى إدخال بيانات القرار الجديد")
             if self.decision_ids:
                 raise ValueError("لا تُرسل قرارات موجودة مع القرار الجديد")
         return self
@@ -89,7 +89,7 @@ class GovDecisionShareCreate(BaseModel):
     def _who(self) -> "GovDecisionShareCreate":
         self.user_ids = list(dict.fromkeys(self.user_ids))
         if not self.all_members and not self.user_ids:
-            raise ValueError("اختاري عضوًا واحدًا على الأقل أو كل الأعضاء")
+            raise ValueError("يُرجى اختيار عضو واحد على الأقل أو جميع الأعضاء")
         return self
 
 
