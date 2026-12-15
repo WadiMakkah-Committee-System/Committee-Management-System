@@ -372,7 +372,7 @@ export function EntityTaskDetailPage() {
                   إرسال الرد
                 </Button>
               </div>
-              <p className="text-[11px] text-text-muted">تقدرين تعدّلين ردك أو تحذفينه خلال {GOV_TASK_LIMITS.editMinutes} دقائق من إرساله.</p>
+              <p className="text-[11px] text-text-muted">يمكن تعديل الرد أو حذفه خلال {GOV_TASK_LIMITS.editMinutes} دقائق من إرساله.</p>
             </div>
           )}
         </Card>
