@@ -34,12 +34,8 @@ type Side = 'incoming' | 'outgoing'
 type Row = { kind: 'assignment'; item: GovDecisionAssignment } | { kind: 'share'; item: GovShare }
 
 interface Props {
-  /**
-   * يصل عبر Slot من DecisionsPage.tsx — نفس نمط EntityTasksSection.
-   * hasCoreAccess=false (الرئيس التنفيذي مثلًا — بلا قائمة قرارات نواة إطلاقًا):
-   * هذا القسم مدخله الوحيد، فلا يختفي حتى لو فارغًا (خلاف الافتراضي أدناه).
-   */
-  context?: { search?: string; hasCoreAccess?: boolean }
+  /** يصل عبر Slot من DecisionsPage.tsx — نفس نمط EntityTasksSection. */
+  context?: { search?: string }
 }
 
 export default function AssignedDecisionsTab({ context }: Props) {
@@ -52,7 +48,6 @@ export default function AssignedDecisionsTab({ context }: Props) {
   const [assignOpen, setAssignOpen] = useState(false)
 
   const search = context?.search?.trim().toLowerCase() ?? ''
-  const hasCoreAccess = context?.hasCoreAccess ?? true
   const rows = useMemo(() => {
     const matches = (title: string) => !search || title.toLowerCase().includes(search)
     const list = (assignments.data ?? []).filter((a) => matches(a.decision.title))
@@ -73,9 +68,7 @@ export default function AssignedDecisionsTab({ context }: Props) {
 
   if (assignments.isLoading || shares.isLoading || options.isLoading) return null
   const totalAssignments = (assignments.data ?? []).length + (shares.data ?? []).length
-  // من لا يملك قائمة نواة (hasCoreAccess=false) لا يرى هذا القسم يختفي أبدًا — هو
-  // كل ما يملكه بصفحة القرارات. عضو اللجنة العادي: يختفي القسم إن لم يكن فيه شيء.
-  if (hasCoreAccess && totalAssignments === 0 && optionsData.length === 0) return null
+  if (totalAssignments === 0 && optionsData.length === 0) return null
 
   return (
     <Card className="flex flex-col gap-4 border-info/30 p-4">

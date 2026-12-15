@@ -267,11 +267,8 @@ export function DecisionsPage() {
       <SearchInput value={search} onChange={setSearch} placeholder="ابحث باسم القرار..." />
 
       {/* فتحة للوحدات: القرارات المسندة (decisions.list.top) — مضمّنة هنا بنفس بنية
-          tasks.list.top في صفحة المهام، بدل تبويب منفصل (طلب لجين 2026-12-08).
-          hasCoreAccess بالـcontext: من لا يملك قائمة نواة إطلاقًا (الرئيس التنفيذي
-          مثلًا) هذا القسم مدخله الوحيد لصفحة القرارات — فلا يختفي حتى لو فارغ،
-          بعكس عضو اللجنة العادي اللي يبقى له القائمة الأساسية أسفله. */}
-      <Slot name="decisions.list.top" context={{ search, hasCoreAccess }} />
+          tasks.list.top في صفحة المهام، بدل تبويب منفصل (طلب لجين 2026-12-08). */}
+      <Slot name="decisions.list.top" context={{ search }} />
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

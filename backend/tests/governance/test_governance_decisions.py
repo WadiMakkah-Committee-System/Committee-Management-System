@@ -373,6 +373,36 @@ async def test_assign_existing_and_new(client, gov_client, auth_headers, roles_b
     assert upward.status_code == 201, upward.text
 
 
+async def test_inbox_links_before_anything_is_assigned(client, gov_client, auth_headers, roles_by_name) -> None:
+    """
+    رابطا "القرارات" و"المهام" يظهران للجهة المستلمة (مثل الرئيس التنفيذي) حتى قبل ما يوصلها
+    شيء، ما دام لها مسار نشط يسمح بهذا النوع (طلب صاحبة المشروع 2026-12-08).
+    """
+    w = await _world(client, gov_client, auth_headers, roles_by_name)
+
+    async def flags(who: str) -> dict:
+        return (await client.get("/api/v1/users/me", headers=w[who])).json()["feature_flags"]
+
+    assert (await flags("ceo_user"))["decisions_inbox"] is True
+    assert (await flags("ceo_user"))["tasks_inbox"] is True
+    assert (await flags("aud_staff"))["tasks_inbox"] is True  # موظف إدارة مستلمة
+    outsider = await flags("outsider")
+    assert outsider["decisions_inbox"] is False and outsider["tasks_inbox"] is False
+
+    # مسارات الرئيس التنفيذي: القرارات بس ⇐ رابط المهام يختفي.
+    routes = (await gov_client.get(f"{GOV}/routes", headers=auth_headers)).json()
+    for rule in (r for r in routes if r["to_entity"]["entity_id"] == w["ceo"]):
+        upd = await gov_client.patch(f"{GOV}/routes/{rule['rule_id']}", json={"allow_task": False}, headers=auth_headers)
+        assert upd.status_code == 200, upd.text
+    assert (await flags("ceo_user"))["decisions_inbox"] is True
+    assert (await flags("ceo_user"))["tasks_inbox"] is False
+
+    # كل مساراته موقفة ⇐ ولا رابط.
+    for rule in (r for r in routes if r["to_entity"]["entity_id"] == w["ceo"]):
+        await gov_client.patch(f"{GOV}/routes/{rule['rule_id']}", json={"is_active": False}, headers=auth_headers)
+    assert (await flags("ceo_user"))["decisions_inbox"] is False
+
+
 async def test_visibility_inbox_and_status(client, gov_client, auth_headers, roles_by_name, dept_respond_grant) -> None:
     w = await _world(client, gov_client, auth_headers, roles_by_name)
     d1 = await _decision(client, w)

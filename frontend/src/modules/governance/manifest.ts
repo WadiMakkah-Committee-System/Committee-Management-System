@@ -7,7 +7,11 @@
  * - المرحلة 2: قسم "مهام الجهات" داخل صفحة المهام (فتحة tasks.list.top)، وصفحة
  *   تفاصيل مهمة الجهة /tasks/entity/:taskId، ونوع إشعار gov_task.
  * - إسناد القرارات (g0004 — يحل محل "إحالة القرار" المحذوفة):
- *   - تبويبا "قرارات الاجتماعات" و"القرارات المسندة" في صفحة القرارات (decisions.page).
+ *   - تبويب "قرارات الاجتماعات" في صفحة القرارات (decisions.page).
+ *   - قسم "القرارات المسندة" مضمّن أعلى صفحة القرارات (فتحة decisions.list.top —
+ *     2026-12-08: كان تبويبًا مستقلًا standalone، تحوّل لفتحة Slot بنفس منطق
+ *     tasks.list.top/EntityTasksSection بطلب لجين، حتى تصير صفحة القرارات
+ *     بلا تبويب-تبديل منفصل لهذا الجزء، تمامًا كصفحة المهام).
  *   - لوحة "إسناد قرار / تعميم قرار" في صفحة القرار (decisions.detail.actions).
  *   - صفحة القرار المسند /decisions/assigned/:assignmentId.
  *   - نوعا إشعار: gov_decision_assignment و gov_decision_share.
@@ -39,13 +43,12 @@ export const governanceModule: ModuleManifest = {
   key: 'governance',
   slots: {
     'tasks.list.top': EntityTasksSection,
+    'decisions.list.top': AssignedDecisionsTab,
     'decisions.detail.actions': DecisionAssignPanel,
   },
   pageTabs: {
     'decisions.page': [
       { key: 'meetings', label: 'قرارات الاجتماعات', icon: CalendarClock, element: MeetingDecisionsTab },
-      // standalone: يظهر لمن وصله قرار مسند حتى لو ما يملك قرارات اللجان (مثل الرئيس التنفيذي).
-      { key: 'assigned', label: 'القرارات المسندة', icon: Forward, element: AssignedDecisionsTab, standalone: true },
     ],
   },
   routes: [
