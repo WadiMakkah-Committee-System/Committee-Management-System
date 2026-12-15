@@ -14,6 +14,7 @@ import { MeetingRoomSidebar, type RoomPanelKey } from './room/MeetingRoomSidebar
 import { PanelEdgeToggle } from './room/PanelEdgeToggle'
 import { GuestRequestsBanner } from './room/GuestRequestsBanner'
 import { ExtendMeetingModal } from './ExtendMeetingModal'
+import { MeetingEndAlert } from './room/MeetingEndAlert'
 import { MeetingRoomHeader } from './room/MeetingRoomHeader'
 import { AgoraMeetingStage } from './room/AgoraMeetingStage'
 import { useAgoraCall } from './room/useAgoraCall'
@@ -585,6 +586,17 @@ export function MeetingRoom({
                   }
                 : undefined
             }
+          />
+
+          {/* تنبيه قرب انتهاء الاجتماع (2026-12-13): قبل النهاية بعشر ثم بخمس دقائق، وزر التمديد لمن يملكه. */}
+          <MeetingEndAlert
+            endAt={meeting.scheduled_end_at}
+            enabled={!meetingEnded}
+            canExtend={canExtend}
+            onExtend={() => {
+              setExtendError(null)
+              setExtendOpen(true)
+            }}
           />
 
           {extendOpen && meeting.scheduled_end_at && (
