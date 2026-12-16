@@ -111,6 +111,15 @@ export function AssignmentDetailPage() {
     }
   }
 
+  function onFile(file: File | undefined) {
+    if (!file) return
+    addAttachment.mutate(file, {
+      onSuccess: () => showToast('تم رفع المرفق', 'success'),
+      onError: (err) => showToast(extractErrorMessage(err), 'error'),
+    })
+    if (fileInput.current) fileInput.current.value = ''
+  }
+
   function changeStatus(status: GovAssignmentStatus) {
     updateStatus.mutate(status, {
       onSuccess: () => showToast('تم تحديث الحالة', 'success'),
