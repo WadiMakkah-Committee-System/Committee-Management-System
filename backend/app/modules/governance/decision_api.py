@@ -11,6 +11,7 @@
 - GET    /decision-assignments/{id}                            التفاصيل والمحادثة والمسار                  (200 / 404)
 - PATCH  /decision-assignments/{id}/status                     تغيير الحالة (الجهة المستلمة)         (200 / 403 / 404)
 - POST   /decision-assignments/{id}/replies                    رد (multipart: body + files)        (201 / 400 / 403 / 404)
+- POST   /decision-assignments/{id}/attachments                مرفق مباشر بلا رد (multipart: file) (201 / 400 / 403 / 404)
 - PATCH  /decision-assignments/{id}/replies/{rid}              تعديل الرد خلال 10 دقائق          (200 / 400 / 403 / 404)
 - DELETE /decision-assignments/{id}/replies/{rid}              حذف الرد خلال 10 دقائق            (200 / 400 / 403 / 404)
 - GET    /decision-assignments/{id}/attachments/{aid}/download         تنزيل مرفق                         (200 / 404)
@@ -180,6 +181,31 @@ async def add_reply(
     try:
         return await svc.add_reply(
             db, actor=current_user, assignment_id=assignment_id, body=body, files=await _read_files(files)
+        )
+    except _ERRORS as exc:
+        raise _http(exc) from exc
+
+
+@router.post(
+    "/decision-assignments/{assignment_id}/attachments",
+    response_model=GovDecisionAssignmentDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_attachment(
+    assignment_id: uuid.UUID,
+    current_user: CurrentUser,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+) -> GovDecisionAssignmentDetailOut:
+    content = await file.read()
+    try:
+        return await svc.add_attachment(
+            db,
+            actor=current_user,
+            assignment_id=assignment_id,
+            file_name=file.filename or "ملف",
+            mime_type=file.content_type or "application/octet-stream",
+            content=content,
         )
     except _ERRORS as exc:
         raise _http(exc) from exc
