@@ -8,7 +8,7 @@
  * - مسار الإسناد (من غيّر الحالة أو رد، ومتى).
  * الأمان: الخادم يرجع 404 لمن لا يرى الإسناد، ويفحص كل إجراء.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -22,6 +22,7 @@ import {
   Pencil,
   Send,
   Trash2,
+  Upload,
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -37,6 +38,7 @@ import { FilePreviewModal } from '@/components/ui/FilePreviewModal'
 import { cn, extractErrorMessage, formatDate, formatDateTime } from '@/lib/utils'
 import { fetchAssignmentFileBlob } from '../../api'
 import {
+  useAddAssignmentAttachment,
   useAddAssignmentReply,
   useDecisionAssignment,
   useDeleteAssignmentReply,
@@ -79,6 +81,7 @@ export function AssignmentDetailPage() {
   })
   const updateStatus = useUpdateAssignmentStatus(assignmentId)
   const addReply = useAddAssignmentReply(assignmentId)
+  const addAttachment = useAddAssignmentAttachment(assignmentId)
   const editReply = useEditAssignmentReply(assignmentId)
   const deleteReply = useDeleteAssignmentReply(assignmentId)
   const now = useNow()
@@ -87,6 +90,7 @@ export function AssignmentDetailPage() {
   const [files, setFiles] = useState<File[]>([])
   const [editing, setEditing] = useState<{ replyId: string; body: string } | null>(null)
   const [deleting, setDeleting] = useState<GovReply | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   // معاينة مرفق بالنقر عليه بدل التحميل الإجباري (طلب لجين 2026-12-08 — نفس مهام الجهات).
   const [previewFile, setPreviewFile] = useState<
     { kind: 'attachments' | 'decision-documents'; fileId: string; fileName: string; mimeType: string } | null
@@ -247,9 +251,26 @@ export function AssignmentDetailPage() {
         </Card>
 
         <Card className="flex flex-col gap-3 p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
-            <Paperclip size={15} /> المرفقات
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+              <Paperclip size={15} /> المرفقات
+            </h2>
+            {/* رفع مرفق إداري مستقل بلا رد (طلب لجين 2026-12-08، نفس can_reply بالضبط). */}
+            {assignment.can_reply && (
+              <>
+                <input ref={fileInput} type="file" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={addAttachment.isPending}
+                  icon={<Upload size={14} />}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  رفع
+                </Button>
+              </>
+            )}
+          </div>
           {assignment.decision_documents.length === 0 && assignment.attachments.length === 0 ? (
             <p className="text-xs text-text-muted">لا توجد مرفقات</p>
           ) : (

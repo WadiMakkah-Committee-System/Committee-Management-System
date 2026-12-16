@@ -624,3 +624,42 @@ async def test_non_governance_committee_stays_normal(client, gov_client, auth_he
     board_decision = await _decision(client, w)
     board_panel = (await gov_client.get(f"{GOV}/decision-panel/{board_decision}", headers=w["board_chair"])).json()
     assert board_panel["can_share"] is True and board_panel["can_assign"] is True
+
+
+async def test_direct_attachment_without_reply(client, gov_client, auth_headers, roles_by_name) -> None:
+    """
+    طلب لجين 2026-12-08 (بلاغ): كانت المرفقات تُرفع فقط عند الإسناد أو داخل رد —
+    بلا طريقة لإرفاق ملف مباشر بعدها دون كتابة رد. إضافة POST .../attachments:
+    متاح لطرفي الإسناد (المُسنِد والمسؤول بالجهة المستلمة)، لا للعضو العادي.
+    يُخزَّن بلا reply_id فيظهر ضمن "المرفقات" لا "المحادثة".
+    """
+    w = await _world(client, gov_client, auth_headers, roles_by_name)
+    d1 = await _decision(client, w)
+    r = await _assign(gov_client, w, w["board_sec"], decision_ids=[d1], to=[w["invest"]])
+    aid = r.json()["created"][0]["assignment_id"]
+    url = f"{ASG}/{aid}/attachments"
+
+    # عضو عادي بالجهة المستلمة: ممنوع.
+    denied = await gov_client.post(url, files=[("file", ("x.pdf", b"x", "application/pdf"))], headers=w["inv_mem"])
+    assert denied.status_code == 403, denied.text
+
+    # المسؤول بالجهة المستلمة (أمين سرها): مسموح، بلا رد بالمحادثة.
+    mine = await gov_client.post(
+        url, files=[("file", ("مرفق.xlsx", b"PK data", "application/vnd.ms-excel"))], headers=w["inv_sec"]
+    )
+    assert mine.status_code == 201, mine.text
+    detail = mine.json()
+    assert detail["replies"] == []
+    assert detail["attachments"][0]["file_name"] == "مرفق.xlsx"
+
+    # المُسنِد (رئيس مجلسه): مسموح كذلك.
+    theirs = await gov_client.post(
+        url, files=[("file", ("ثاني.pdf", b"%PDF y", "application/pdf"))], headers=w["board_chair"]
+    )
+    assert theirs.status_code == 201, theirs.text
+    assert len(theirs.json()["attachments"]) == 2
+
+    # غريب عن الإسناد: 404 (لا يُرى أصلًا).
+    assert (
+        await gov_client.post(url, files=[("file", ("z.pdf", b"z", "application/pdf"))], headers=w["outsider"])
+    ).status_code == 404
