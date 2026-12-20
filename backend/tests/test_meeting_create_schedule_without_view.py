@@ -12,7 +12,7 @@ from app.db.session import AsyncSessionLocal
 from app.models.meeting import Meeting
 from app.models.role import Permission, Role, RolePermission
 from tests.role_perm_restore import restore_admin_permissions  # noqa: F401 (fixture)
-from tests.test_agenda_item_attachments import _payload, captured, ctx  # noqa: F401 (fixtures)
+from tests.test_agenda_item_attachments import _flush, _payload, captured, ctx  # noqa: F401 (fixtures)
 
 
 async def _admin_schedule_without_view() -> None:
@@ -40,3 +40,8 @@ async def test_schedule_without_view_creates_one_meeting(client, ctx, captured, 
     async with AsyncSessionLocal() as db:
         count = (await db.execute(select(func.count()).select_from(Meeting))).scalar_one()
     assert count == 1
+    # إشعار "اجتماع جديد" لأعضاء اللجنة ينطلق (كان يسقط مع الـ500 قبل الإصلاح).
+    await _flush()
+    assert len(captured["created"]) == 1
+    recipients = {u.user_id for u in captured["created"][0]["meeting"].participants}
+    assert {str(r) for r in recipients} == {ctx["chair_id"], ctx["member_id"]}
