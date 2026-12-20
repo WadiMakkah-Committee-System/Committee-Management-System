@@ -15,6 +15,7 @@ from app.models.user import User
 
 from app.db.session import AsyncSessionLocal
 from app.models.role import Permission, Role, RolePermission
+from tests.role_perm_restore import restore_admin_permissions  # noqa: F401 (fixture)
 from tests.test_agenda_item_attachments import _payload, captured, ctx  # noqa: F401 (fixtures)
 
 
@@ -34,7 +35,7 @@ async def _set_admin_scope(code: str, scope: str) -> None:
         await db.commit()
 
 
-async def test_create_meeting_by_member_with_department_scope(client, ctx, captured) -> None:  # noqa: F811
+async def test_create_meeting_by_member_with_department_scope(client, ctx, captured, restore_admin_permissions) -> None:  # noqa: F811
     await _set_admin_scope("meetings.view", "department")
     # رئيس اللجنة (والمنشئ) في إدارة فعلية — بدونها يتوقف فحص النطاق قبل قراءة التعيينات.
     async with AsyncSessionLocal() as db:
