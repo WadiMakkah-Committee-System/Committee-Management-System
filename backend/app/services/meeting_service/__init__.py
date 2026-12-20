@@ -85,6 +85,7 @@ from app.services.meeting_service.crud import (
     extend_meeting,
     get_meeting,
     list_meetings,
+    load_created_meeting,
     update_meeting,
 )
 from app.services.meeting_service.errors import (
@@ -187,6 +188,7 @@ __all__ = [
     "list_teams_recordings",
     "open_teams_recording",
     "get_meeting",
+    "load_created_meeting",
     "list_attachments",
     "TranscriptSegmentIn",
     "meeting_catch_up",

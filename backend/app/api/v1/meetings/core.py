@@ -214,7 +214,9 @@ async def create_meeting_with_attachments(
             await after_failure()
             failed += [name for name, _, _ in files]
 
-    meeting = await meeting_service.get_meeting(db, meeting_id, actor=actor)
+    # بلا فحص meetings.view: المنشئ اجتاز فحص الجدولة، وقد لا يملك العرض على
+    # هذه اللجنة (راجعي load_created_meeting) — كان يرجع 500 بعد الحفظ.
+    meeting = await meeting_service.load_created_meeting(db, meeting_id)
     run_detached(
         notification_service.notify_meeting_created(meeting, actor_user_id=actor_id, files=email_files)
     )

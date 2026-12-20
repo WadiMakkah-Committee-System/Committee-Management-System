@@ -123,6 +123,25 @@ async def get_meeting(db: AsyncSession, meeting_id: uuid.UUID, *, actor: User) -
     return meeting
 
 
+async def load_created_meeting(db: AsyncSession, meeting_id: uuid.UUID) -> Meeting:
+    """
+    الهدف:
+    إعادة تحميل اجتماع أنشأه المستخدم للتو بنفس الطلب، لإرجاعه بالرد وإرسال
+    إشعار إنشائه — بدون فحص صلاحية "عرض الاجتماع" (meetings.view).
+
+    لماذا: صلاحية الإنشاء (meetings.schedule) فُحصت فعلًا داخل create_meeting.
+    ممكن مستخدم يملك الجدولة بنطاق أوسع من العرض (مثال بارع: جدولة 'all'
+    وعرض 'department' على لجنة رئيسها من إدارة ثانية) — get_meeting كانت
+    ترفض هنا بعد ما انحفظ الاجتماع فعلًا، فيرجع 500 ويتكرر الاجتماع مع كل
+    محاولة (بلاغ لاما 2026-12-20).
+
+    المدخلات: db، meeting_id — اجتماع أُنشئ بهذا الطلب.
+    المخرجات: الاجتماع بشكل MeetingOut الكامل (detail_options).
+    الأخطاء: MeetingNotFoundError لو حُذف (غير متوقع بنفس الطلب).
+    """
+    return await load_meeting(db, meeting_id, detail=True)
+
+
 async def list_meetings(
     db: AsyncSession, *, actor: User, access: CommitteeAccess | None = None
 ) -> list[tuple[Meeting, int]]:
