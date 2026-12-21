@@ -82,7 +82,7 @@
 | المكان | المحتوى |
 |---|---|
 | `backend/app/modules/contracts/` | الخادم: دورة العقد (مسودة ← قيد المراجعة ← معاد ← معتمد)، والصلاحيات بنطاقاتها في `access.py` |
-| `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`uninstall.sql` للإزالة الكاملة (بعد نسخة احتياطية فقط) |
+| `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`uninstall.sql` في مجلد الوحدة للإزالة الكاملة (بعد نسخة احتياطية فقط؛ إعادة التركيب بعدها تحتاج منح الصلاحيات للأدوار من جديد) |
 | `backend/tests/contracts/` | اختبارات الوحدة |
 | `frontend/src/modules/contracts/manifest.ts` | زر "العقود" في القائمة الجانبية |
 | `contracts-web` في `docker-compose.prod.yml` و`/contracts/` في `frontend/nginx.conf` | شاشات العقود — تطبيق مستقل بمستودعه، يستخدم جلسة الدخول نفسها |

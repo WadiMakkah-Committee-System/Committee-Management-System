@@ -59,6 +59,35 @@ class TemplateIn(BaseModel):
     ]
 
 
+#: أقل شكل تقدر الواجهة على عرضه: عقد ناقص واحد يعطّل صفحة العقود لكل من يراه.
+#: القيمة: نوع الحقل، أو الحقول المطلوبة داخله. الحقول الأخرى تُحفظ كما هي.
+_PARTY = {"name": str, "representative": str, "address": str}
+_SUPPLY_SHAPE = {
+    "title": str, "subject": str, "organization": _PARTY, "supplier": {**_PARTY, "crNumber": str},
+    "items": list, "payments": list, "deliveryLocation": str,
+}
+_MOF_SHAPE = {
+    "templateId": str, "version": str, "sourceHash": str, "values": dict, "confirmed": list, "omitted": dict,
+}
+_LEASE_SHAPE = {
+    "title": str, "organization": _PARTY, "counterparty": {**_PARTY, "idNumber": str, "crNumber": str},
+    "premises": dict, "term": dict, "rent": dict, "tax": dict, "payment": {"manualInstallments": list},
+    "deposit": dict, "charges": list, "maintenance": dict, "use": dict, "renewal": dict, "termination": dict,
+    "details": {"type": str},
+}
+
+
+def _require_shape(value: Any, shape: Any, path: str) -> None:
+    kind = dict if isinstance(shape, dict) else shape
+    if not isinstance(value, kind):
+        raise ValueError(f"بيانات العقد ناقصة أو غير صحيحة: {path}")
+    if isinstance(shape, dict):
+        for key, inner in shape.items():
+            _require_shape(value.get(key), inner, f"{path}.{key}")
+    elif shape is list and not all(isinstance(item, dict | str) for item in value):
+        raise ValueError(f"بيانات العقد ناقصة أو غير صحيحة: {path}")
+
+
 class ContractIn(BaseModel):
     template: TemplateIn
     data: dict[str, Any]
@@ -70,6 +99,16 @@ class ContractIn(BaseModel):
     def _unique_clauses(self) -> "ContractIn":
         if len({c.id for c in self.clauses}) != len(self.clauses):
             raise ValueError("بند مكرر في العقد")
+        return self
+
+    @model_validator(mode="after")
+    def _displayable(self) -> "ContractIn":
+        lease = self.template.categoryId == "lease"
+        if lease != (self.data.get("kind") == "lease"):
+            raise ValueError("نوع البيانات لا يطابق قالب العقد")
+        _require_shape(self.data, _LEASE_SHAPE if lease else _SUPPLY_SHAPE, "data")
+        if not lease and self.data.get("mof") is not None:
+            _require_shape(self.data["mof"], _MOF_SHAPE, "data.mof")
         return self
 
 

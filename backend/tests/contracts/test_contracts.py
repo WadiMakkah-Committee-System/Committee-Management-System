@@ -95,10 +95,34 @@ def _clause(key: str, order: int, **extra) -> dict:
     }
 
 
+PARTY = {"name": "", "representative": "", "address": ""}
+
+
+def _supply(title: str = "عقد توريد", **extra) -> dict:
+    return {
+        "title": title, "subject": "", "organization": PARTY, "supplier": {**PARTY, "crNumber": ""},
+        "items": [], "payments": [], "deliveryLocation": "", "amount": None,
+        "mof": {
+            "templateId": "mof-supply", "version": "v1", "sourceHash": "h", "values": {"a": "قيمة"},
+            "confirmed": [], "omitted": {},
+        },
+        **extra,
+    }
+
+
+def _lease() -> dict:
+    sections = ("premises", "term", "rent", "tax", "deposit", "maintenance", "use", "renewal", "termination")
+    return {
+        "kind": "lease", "title": "إيجار", "organization": PARTY, "charges": [],
+        "counterparty": {**PARTY, "idNumber": "", "crNumber": ""}, "payment": {"manualInstallments": []},
+        "details": {"type": "office"}, **{name: {} for name in sections},
+    }
+
+
 def _content(title: str = "عقد توريد", **extra) -> dict:
     return {
         "template": {"templateId": "mof-supply", "version": "v1", "categoryId": "supply"},
-        "data": {"title": title, "mof": {"values": {"a": "قيمة"}}},
+        "data": _supply(title),
         "clauses": [_clause("s1", 0), _clause("s2", 1)],
         "findings": [],
         "reviews": [],
@@ -205,7 +229,7 @@ async def test_create_returns_the_shape_the_frontend_expects(api: AsyncClient, m
     ]
     assert (await api.get(f"{URL}/{contract_id}", headers=owner)).json() == record
 
-    lease = _content(template={"templateId": "lease-office", "version": "0.1", "categoryId": "lease"})
+    lease = _content(template={"templateId": "lease-office", "version": "0.1", "categoryId": "lease"}, data=_lease())
     lease_id = await _new(api, owner, lease)
     saved = (await api.get(f"{URL}/{lease_id}", headers=owner)).json()
     assert saved["contract"]["reference"].startswith("LSE-")
@@ -248,9 +272,14 @@ async def test_two_saves_at_once_keep_only_one(api: AsyncClient, make_user: Make
         {"clauses": [_clause("s1", 0, kind="other")]},
         {"clauses": [_clause("s1", 0, text="x" * 50_001)]},
         {"clauses": [_clause("s1", 0, updatedAt="أمس")]},
-        {"data": {"title": "رمز\x00تالف"}},
-        {"data": {"title": "x" * 2_000_001}},
+        {"data": _supply("رمز\x00تالف")},
+        {"data": _supply("x" * 2_000_001)},
         {"data": []},
+        {"data": {"title": "ناقص"}},
+        {"data": _supply(supplier=None)},
+        {"data": _supply(items=[None])},
+        {"data": _supply(mof={"values": {}})},
+        {"data": _lease()},
         {"findings": ["نص"]},
         {"template": {"templateId": "t", "version": "v", "categoryId": "غير معروف"}},
     ],
