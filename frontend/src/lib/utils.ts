@@ -114,6 +114,7 @@ export const PERMISSION_CATEGORY_LABELS: Record<string, string> = {
   document_categories: 'تصنيفات الوثائق',
   minutes: 'المحاضر',
   tickets: 'التذاكر',
+  contracts: 'العقود',
 }
 
 /** ترتيب عرض الأقسام في نموذج إنشاء/تعديل الدور — يطابق ترتيب طلب المتطلبات. */
@@ -130,6 +131,7 @@ export const PERMISSION_CATEGORY_ORDER = [
   'document_categories',
   'minutes',
   'tickets',
+  'contracts',
 ]
 
 /**

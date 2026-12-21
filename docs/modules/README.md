@@ -77,3 +77,23 @@
 - الوحدة تمنح الرئيس والأمين `decisions.create` / `decisions.approve` / `decisions.attachments.add` في الأدوار اللي ما كانت عندها، وتسجّل ما منحته في `gov_core_grants` حتى يسحبه `uninstall.sql` بالضبط.
 - الإشعارات: `gov_decision_assignment` (رابطه صفحة الإسناد) و`gov_decision_share` (رابطه صفحة القرار).
 - الواجهة: تبويبا `meetings` و`assigned` في `decisions.page`، ولوحة الأزرار بفتحة `decisions.detail.actions`، وصفحة `/decisions/assigned/:assignmentId`.
+
+## وحدة العقود (contracts)
+| المكان | المحتوى |
+|---|---|
+| `backend/app/modules/contracts/` | الخادم: دورة العقد (مسودة ← قيد المراجعة ← معاد ← معتمد)، والصلاحيات بنطاقاتها في `access.py` |
+| `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`uninstall.sql` للإزالة الكاملة (بعد نسخة احتياطية فقط) |
+| `backend/tests/contracts/` | اختبارات الوحدة |
+| `frontend/src/modules/contracts/manifest.ts` | زر "العقود" في القائمة الجانبية |
+| `contracts-web` في `docker-compose.prod.yml` و`/contracts/` في `frontend/nginx.conf` | شاشات العقود — تطبيق مستقل بمستودعه، يستخدم جلسة الدخول نفسها |
+
+**الصلاحيات:** `contracts.access` لازمة مع واحدة على الأقل من: `contracts.create` (إنشاء وتعديل ورفع)، `contracts.review` (مراجعة المرفوع واعتماده)، `contracts.manage` (عرض فقط). للموظف العادي اختاري نطاق "own" مع `contracts.create`.
+
+**التطبيق على خادم بالترتيب:**
+1. شغّلي `c0001_contracts.sql` (سكربت النشر لا ينبّه لمهاجرات الوحدات).
+2. أضيفي `contracts` إلى `ENABLED_MODULES` في `.env`، ثم `docker compose -f docker-compose.prod.yml up -d backend`.
+3. شغّلي واجهة العقود حسب التعليمات أعلى `deploy/update-contracts.sh`.
+
+**التحديث:** أي دمج في الفرع الرئيسي لمستودع العقود يبني صورة جديدة، ويسحبها السيرفر خلال 10 دقائق. لو احتاجت النسخة الجديدة تغييرًا في الخادم الخلفي، انشريه قبلها.
+
+**الإيقاف:** احذفي المفتاح من `ENABLED_MODULES` وأعيدي تشغيل الخادم، ثم احذفي سطر cron وأوقفي الحاوية: `docker compose -f docker-compose.prod.yml stop contracts-web`. البيانات تبقى كما هي.

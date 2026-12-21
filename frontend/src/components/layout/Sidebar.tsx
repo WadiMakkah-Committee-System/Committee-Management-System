@@ -40,6 +40,8 @@ interface NavItem {
   /** يقيّد ظهور العنصر بدور الجذر (is_super_admin) فقط. */
   superAdminOnly?: boolean
   comingSoon?: boolean
+  /** تطبيق آخر على النطاق نفسه — رابط عادي يحمّل الصفحة كاملة. */
+  external?: boolean
   /** عناصر فرعية — يتحول العنصر لقائمة قابلة للتوسيع/الانكماش بدل رابط مباشر. */
   children?: NavItem[]
 }
@@ -118,22 +120,25 @@ const NAV_ITEMS: NavItem[] = [
  * صفحة تفاصيل مستقبلية تحت نفس العنصر الفرعي.
  */
 /**
- * الهدف: دمج عناصر الوحدات المفعلة تحت أقسامها (بالاسم الظاهر للقسم).
+ * الهدف: دمج عناصر الوحدات المفعلة: تحت أقسامها (parentLabel) أو بعد عنصر (afterLabel).
  * المدخلات: base — عناصر النواة الثابتة، extra — عناصر الوحدات.
  * المخرجات: نسخة جديدة؛ extra الفارغة ترجع base كما هي تمامًا.
  */
 function withModuleNavItems(base: NavItem[], extra: ModuleNavItem[]): NavItem[] {
   if (extra.length === 0) return base
-  return base.map((item) => {
-    const additions = extra.filter((e) => e.parentLabel === item.label)
-    if (additions.length === 0 || !item.children) return item
-    return {
-      ...item,
-      children: [
-        ...item.children,
-        ...additions.map((e) => ({ label: e.label, icon: e.icon, path: e.path, requiredPermission: e.requiredPermission })),
-      ],
-    }
+  const toNavItem = ({ label, icon, path, external, requiredPermission }: ModuleNavItem): NavItem => ({
+    label,
+    icon,
+    path,
+    external,
+    requiredPermission,
+  })
+  return base.flatMap((item) => {
+    const inside = extra.filter((e) => e.parentLabel === item.label)
+    const after = extra.filter((e) => e.afterLabel === item.label)
+    const merged =
+      inside.length > 0 && item.children ? { ...item, children: [...item.children, ...inside.map(toNavItem)] } : item
+    return [merged, ...after.map(toNavItem)]
   })
 }
 
@@ -359,6 +364,14 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
                       </span>
                       <span className="rounded-xs bg-white/5 px-1.5 py-0.5 text-[10px]">قريبًا</span>
                     </div>
+                  ) : item.external ? (
+                    <a
+                      href={item.path}
+                      className="group flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-white/70 transition-colors duration-200 hover:bg-sidebar-hover-bg hover:text-white"
+                    >
+                      <item.icon size={18} className="transition-transform duration-300 group-hover:scale-110" />
+                      <span>{item.label}</span>
+                    </a>
                   ) : (
                     <NavLink
                       to={item.path}

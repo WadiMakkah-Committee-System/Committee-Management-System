@@ -19,6 +19,7 @@
 import type { ComponentType, LazyExoticComponent } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import { contractsModule } from './contracts/manifest'
 import { governanceModule } from './governance/manifest'
 
 /** أسماء الفتحات المعرّفة في النواة — كل اسم = مكان محدد في صفحة حالية. */
@@ -73,14 +74,18 @@ export interface ModuleNotificationType {
   linkPath: (entityId: string) => string
 }
 
-/** عنصر في القائمة الجانبية تضيفه وحدة تحت قسم موجود (بالاسم الظاهر، مثل "اللجان"). */
-export interface ModuleNavItem {
-  parentLabel: string
+/** عنصر في القائمة الجانبية تضيفه وحدة: داخل قسم موجود، أو مستقل بعد عنصر موجود. */
+export type ModuleNavItem = {
   label: string
   path: string
+  /** تطبيق آخر على النطاق نفسه (مثل /contracts/): رابط عادي بدل مسار React Router. */
+  external?: boolean
   icon: LucideIcon
   requiredPermission: string[]
-}
+} & (
+  | { /** الاسم الظاهر للقسم، مثل "اللجان". */ parentLabel: string; afterLabel?: never }
+  | { /** الاسم الظاهر للعنصر الذي يأتي قبله، مثل "الوثائق". */ afterLabel: string; parentLabel?: never }
+)
 
 /** تعريف وحدة واحدة: مفتاحها (مطابق لـ ENABLED_MODULES بالباك-إند) وما تضيفه للواجهة. */
 export interface ModuleManifest {
@@ -98,7 +103,7 @@ export interface ModuleManifest {
  * الوحدات الموجودة في الكود — سطر واحد لكل وحدة. وجودها هنا لا يعني أنها
  * تعمل: تعمل فقط إذا كانت مفعلة في الباك-إند (ENABLED_MODULES).
  */
-export const MODULE_MANIFESTS: ModuleManifest[] = [governanceModule]
+export const MODULE_MANIFESTS: ModuleManifest[] = [governanceModule, contractsModule]
 
 /**
  * الهدف: الوحدات المفعلة للمستخدم الحالي.
