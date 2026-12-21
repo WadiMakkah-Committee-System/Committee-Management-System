@@ -241,9 +241,10 @@ function App() {
             </Route>
 
             {/* صفحات الوحدات المفعلة (src/modules/registry.ts) — لا شيء إذا لم تُفعَّل وحدة */}
-            {moduleRoutes.map(({ path, element: ModulePage, anyPermission }) => (
+            {moduleRoutes.map(({ path, element: ModulePage, anyPermission, fullPage }) => (
               <Route key={path} element={<ProtectedRoute anyPermission={anyPermission} />}>
-                <Route path={path} element={<ModulePage />} />
+                {/* صفحات fullPage يعرضها AppShell نفسه؛ هنا المسار وصلاحيته فقط. */}
+                <Route path={path} element={fullPage ? null : <ModulePage />} />
               </Route>
             ))}
 

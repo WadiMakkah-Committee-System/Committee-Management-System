@@ -18,9 +18,9 @@ const contracts = () => screen.queryByRole('link', { name: 'العقود' })
 afterEach(() => useAuthStore.setState({ user: null }))
 
 describe('Sidebar — زر العقود', () => {
-  it('يظهر رابطًا كاملًا إلى /contracts/ بعد الوثائق', () => {
+  it('يظهر بعد الوثائق ويفتح /contracts داخل المنصة', () => {
     renderSidebar(['contracts'], ['contracts.access', 'documents.view'])
-    expect(contracts()).toHaveAttribute('href', '/contracts/')
+    expect(contracts()).toHaveAttribute('href', '/contracts')
     const labels = screen.getAllByRole('link').map((a) => a.textContent)
     expect(labels.indexOf('العقود')).toBe(labels.indexOf('الوثائق') + 1)
   })

@@ -65,6 +65,11 @@ export interface ModuleRoute {
   path: string
   element: LazyExoticComponent<ComponentType>
   anyPermission?: string[]
+  /**
+   * تملأ مساحة المحتوى كلها (بلا هوامش ولا تذييل) وتبقى مركّبة أثناء التنقل:
+   * يعرضها AppShell نفسه بدل Outlet، وهي تقرر متى تظهر حسب المسار.
+   */
+  fullPage?: boolean
 }
 
 /** نوع إشعار تضيفه وحدة (related_entity_type جديد): اسمه، أيقونته، ورابطه. */
@@ -78,8 +83,6 @@ export interface ModuleNotificationType {
 export type ModuleNavItem = {
   label: string
   path: string
-  /** تطبيق آخر على النطاق نفسه (مثل /contracts/): رابط عادي بدل مسار React Router. */
-  external?: boolean
   icon: LucideIcon
   requiredPermission: string[]
 } & (

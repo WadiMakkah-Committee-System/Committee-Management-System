@@ -84,8 +84,9 @@
 | `backend/app/modules/contracts/` | الخادم: دورة العقد (مسودة ← قيد المراجعة ← معاد ← معتمد)، والصلاحيات بنطاقاتها في `access.py` |
 | `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`uninstall.sql` في مجلد الوحدة للإزالة الكاملة (بعد نسخة احتياطية فقط؛ إعادة التركيب بعدها تحتاج منح الصلاحيات للأدوار من جديد) |
 | `backend/tests/contracts/` | اختبارات الوحدة |
-| `frontend/src/modules/contracts/manifest.ts` | زر "العقود" في القائمة الجانبية |
-| `contracts-web` في `docker-compose.prod.yml` و`/contracts/` في `frontend/nginx.conf` | شاشات العقود — تطبيق مستقل بمستودعه، يستخدم جلسة الدخول نفسها |
+| `frontend/src/modules/contracts/manifest.ts` | زر "العقود" في القائمة الجانبية ومسار `/contracts` |
+| `frontend/src/modules/contracts/ContractsFrame.tsx` | يعرض شاشات العقود داخل المنصة: القائمة الجانبية والشريط العلوي ثابتان، والمحتوى إطار من `/contracts-app/` |
+| `contracts-web` في `docker-compose.prod.yml` و`/contracts-app/` في `frontend/nginx.conf` | شاشات العقود — تطبيق مستقل بمستودعه، يستخدم جلسة الدخول نفسها |
 
 **الصلاحيات:** `contracts.access` لازمة مع واحدة على الأقل من: `contracts.create` (إنشاء وتعديل ورفع)، `contracts.review` (مراجعة المرفوع واعتماده)، `contracts.manage` (عرض فقط). للموظف العادي اختاري نطاق "own" مع `contracts.create`.
 

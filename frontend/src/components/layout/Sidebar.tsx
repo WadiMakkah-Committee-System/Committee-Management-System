@@ -40,8 +40,6 @@ interface NavItem {
   /** يقيّد ظهور العنصر بدور الجذر (is_super_admin) فقط. */
   superAdminOnly?: boolean
   comingSoon?: boolean
-  /** تطبيق آخر على النطاق نفسه — رابط عادي يحمّل الصفحة كاملة. */
-  external?: boolean
   /** عناصر فرعية — يتحول العنصر لقائمة قابلة للتوسيع/الانكماش بدل رابط مباشر. */
   children?: NavItem[]
 }
@@ -126,11 +124,10 @@ const NAV_ITEMS: NavItem[] = [
  */
 function withModuleNavItems(base: NavItem[], extra: ModuleNavItem[]): NavItem[] {
   if (extra.length === 0) return base
-  const toNavItem = ({ label, icon, path, external, requiredPermission }: ModuleNavItem): NavItem => ({
+  const toNavItem = ({ label, icon, path, requiredPermission }: ModuleNavItem): NavItem => ({
     label,
     icon,
     path,
-    external,
     requiredPermission,
   })
   return base.flatMap((item) => {
@@ -364,14 +361,6 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
                       </span>
                       <span className="rounded-xs bg-white/5 px-1.5 py-0.5 text-[10px]">قريبًا</span>
                     </div>
-                  ) : item.external ? (
-                    <a
-                      href={item.path}
-                      className="group flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-white/70 transition-colors duration-200 hover:bg-sidebar-hover-bg hover:text-white"
-                    >
-                      <item.icon size={18} className="transition-transform duration-300 group-hover:scale-110" />
-                      <span>{item.label}</span>
-                    </a>
                   ) : (
                     <NavLink
                       to={item.path}
