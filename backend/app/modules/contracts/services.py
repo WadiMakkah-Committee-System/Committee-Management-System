@@ -16,6 +16,7 @@
 الأخطاء: ContractError وفيه رمز HTTP ورسالة عربية آمنة.
 """
 
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -33,6 +34,7 @@ from app.modules.contracts.models import (
     CtrContract,
     CtrDecision,
     CtrEvent,
+    CtrTemplate,
     CtrVersion,
     reference_seq,
 )
@@ -257,6 +259,25 @@ async def save_contract(
     return await _finish(db, access, contract, now=now, event=event)
 
 
+async def _require_offered_template(db: AsyncSession, payload: ContractIn) -> None:
+    """قالب أضافه المراجع من المنصة (custom-): لا يُنشأ منه عقد إلا وإصداره معتمد وغير موقوف."""
+    template = payload.template
+    if not template.templateId.startswith("custom-"):
+        return
+    version = int(template.version[1:]) if re.fullmatch(r"v[1-9]\d{0,8}", template.version) else None
+    offered = version is not None and template.categoryId == "company" and await db.scalar(
+        select(
+            exists().where(
+                CtrTemplate.template_key == template.templateId,
+                CtrTemplate.version == version,
+                CtrTemplate.status == "published",
+            )
+        )
+    )
+    if not offered:
+        raise ContractError(400, "هذا القالب غير متاح لإنشاء عقود جديدة")
+
+
 async def _create(
     db: AsyncSession, access: ContractAccess, contract_id: uuid.UUID, payload: ContractIn
 ) -> dict[str, Any]:
@@ -264,6 +285,7 @@ async def _create(
         raise _forbidden()
     if await db.scalar(select(exists().where(CtrContract.contract_id == contract_id))):
         raise _conflict()
+    await _require_offered_template(db, payload)
     now = datetime.now(UTC)
     prefix = "LSE" if payload.template.categoryId == "lease" else "SUP"
     number = await db.scalar(select(reference_seq.next_value()))

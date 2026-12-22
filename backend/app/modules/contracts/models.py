@@ -1,6 +1,6 @@
 """
 الهدف:
-نماذج بيانات وحدة العقود (الجداول في migrations/c0001_contracts.sql).
+نماذج بيانات وحدة العقود (الجداول في migrations/c0001_contracts.sql، وجدول القوالب في c0002_templates.sql).
 
 ملاحظات:
 - دورة الحالة وثبات السجلات يفرضها trigger في القاعدة أيضًا.
@@ -186,3 +186,28 @@ class CtrEvent(Base):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     actor_id: Mapped[uuid.UUID] = _user_fk()
     created_at: Mapped[datetime] = _now_column()
+
+
+class CtrTemplate(Base):
+    """إصدار واحد من قالب جهّزه المراجع القانوني من ملف Word. المعتمد ثابت (trigger في القاعدة)."""
+
+    __tablename__ = "ctr_templates"
+
+    template_row_id: Mapped[uuid.UUID] = _pk()
+    template_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, server_default="draft")
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    group_key: Mapped[str] = mapped_column(String(10), nullable=False)
+    document: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    source: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    source_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    created_by: Mapped[uuid.UUID] = _user_fk()
+    created_at: Mapped[datetime] = _now_column()
+    updated_by: Mapped[uuid.UUID] = _user_fk()
+    updated_at: Mapped[datetime] = _now_column()
+    published_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

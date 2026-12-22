@@ -82,7 +82,7 @@
 | المكان | المحتوى |
 |---|---|
 | `backend/app/modules/contracts/` | الخادم: دورة العقد (مسودة ← قيد المراجعة ← معاد ← معتمد)، والصلاحيات بنطاقاتها في `access.py` |
-| `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`uninstall.sql` في مجلد الوحدة للإزالة الكاملة (بعد نسخة احتياطية فقط؛ إعادة التركيب بعدها تحتاج منح الصلاحيات للأدوار من جديد) |
+| `backend/app/modules/contracts/migrations/` | `c0001_contracts.sql` (جداول `ctr_*` والصلاحيات الأربع)، و`c0002_templates.sql` (جدول `ctr_templates`: قوالب العقود التي يضيفها المراجع القانوني من «إدارة القوالب»)، و`uninstall.sql` في مجلد الوحدة للإزالة الكاملة (بعد نسخة احتياطية فقط؛ إعادة التركيب بعدها تحتاج منح الصلاحيات للأدوار من جديد) |
 | `backend/tests/contracts/` | اختبارات الوحدة |
 | `frontend/src/modules/contracts/manifest.ts` | زر "العقود" في القائمة الجانبية ومسار `/contracts` |
 | `frontend/src/modules/contracts/ContractsFrame.tsx` | يعرض شاشات العقود داخل المنصة: القائمة الجانبية والشريط العلوي ثابتان، والمحتوى إطار من `/contracts-app/` |
@@ -91,7 +91,7 @@
 **الصلاحيات:** `contracts.access` لازمة مع واحدة على الأقل من: `contracts.create` (إنشاء وتعديل ورفع)، `contracts.review` (مراجعة المرفوع واعتماده)، `contracts.manage` (عرض فقط). للموظف العادي اختاري نطاق "own" مع `contracts.create`.
 
 **التطبيق على خادم بالترتيب:**
-1. شغّلي `c0001_contracts.sql` (سكربت النشر لا ينبّه لمهاجرات الوحدات).
+1. شغّلي `c0001_contracts.sql` ثم `c0002_templates.sql` (سكربت النشر لا ينبّه لمهاجرات الوحدات). على خادم فيه `c0001` من قبل شغّلي `c0002` وحده؛ تشغيله مرتين آمن، وبدونه تعمل العقود بقوالبها المدمجة وتتعطل «إدارة القوالب» فقط.
 2. أضيفي `contracts` إلى `ENABLED_MODULES` في `.env`، ثم `docker compose -f docker-compose.prod.yml up -d backend`.
 3. شغّلي واجهة العقود حسب التعليمات أعلى `deploy/update-contracts.sh`.
 

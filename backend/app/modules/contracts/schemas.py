@@ -162,3 +162,56 @@ class ReviewerEditIn(_StorableRequest):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50_000)] | None
     #: نص البند المعروض قبل التعديل (البنود المولّدة تُحسب في الواجهة).
     previous: ClauseText = ""
+
+
+# ---------------------------------------------------------------------
+# القوالب التي يضيفها المراجع القانوني (templates.py)
+# ---------------------------------------------------------------------
+
+MAX_TEMPLATE_BYTES = 4_000_000
+
+TemplateName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+TemplateGroup = Literal["hr", "legal", "other"]
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+Revision = Annotated[int, Field(ge=1, le=2_147_483_647)]
+
+
+class _StorableTemplate(BaseModel):
+    """مثل _StorableRequest بحد أكبر: القالب فيه نسخة العمل والنص الجاهز معًا."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _storable(cls, value: Any) -> Any:
+        try:
+            raw = json.dumps(value, ensure_ascii=False, allow_nan=False, default=str).encode("utf-8")
+        except ValueError:
+            raise ValueError("الطلب يحتوي رموزًا غير صالحة") from None
+        if b"\\u0000" in raw:
+            raise ValueError("الطلب يحتوي رموزًا غير صالحة")
+        if len(raw) > MAX_TEMPLATE_BYTES:
+            raise ValueError("حجم القالب أكبر من المسموح")
+        return value
+
+
+class TemplateCreate(_StorableTemplate):
+    """قالب جديد من ملف Word، أو إصدار جديد من قالب معتمد (baseKey)."""
+
+    name: TemplateName
+    group: TemplateGroup
+    fileName: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    fileSha256: Sha256
+    document: dict[str, Any]
+    source: dict[str, Any]
+    baseKey: Key | None = None
+
+
+class TemplateUpdate(_StorableTemplate):
+    revision: Revision
+    name: TemplateName
+    group: TemplateGroup
+    document: dict[str, Any]
+    source: dict[str, Any]
+
+
+class TemplateRevision(BaseModel):
+    revision: Revision
