@@ -164,6 +164,18 @@ async def test_publish_needs_personal_data_removed_or_kept(api: AsyncClient, mak
     assert (await _publish(api, reviewer, kept.json())).status_code == 200
 
 
+async def test_personal_data_in_editable_text_blocks_publish(api: AsyncClient, make_user: MakeUser) -> None:
+    """النص القابل للتعديل يظهر في كل عقد كما هو، فيُفحص مثل الثابت؛ نص خانة التعبئة اسمها فلا يُفحص."""
+    reviewer = await make_user("reviewer", PARENT, access="all", review="all")
+    source = _source()
+    source["sections"][1]["blocks"][1]["rows"][0][0]["blocks"][0]["spans"][1]["text"] = "سنة، جوال ٠٥٥٥١٢٣٤٥٦"
+    source["fields"][0]["original"] = source["fields"][0]["label"] = "[a.b@example.com]"
+    source["sections"][0]["blocks"][0]["spans"][1]["text"] = "[a.b@example.com]"
+    row = await _create(api, reviewer, source=source)
+    blocked = await _publish(api, reviewer, row)
+    assert blocked.status_code == 400 and "0555123456" in blocked.text and "a.b@example.com" not in blocked.text
+
+
 @pytest.mark.parametrize(
     "break_source",
     [

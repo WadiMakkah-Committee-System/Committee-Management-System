@@ -178,7 +178,7 @@ def check_source(source: dict[str, Any]) -> None:
 
 
 # ---------------------------------------------------------------------
-# البيانات الشخصية في النص الثابت (نفس الفحص في الواجهة: src/domain/templateBuilder.ts)
+# البيانات الشخصية في نص العقد (الثابت والقابل للتعديل) (نفس الفحص في الواجهة: src/domain/templateBuilder.ts)
 # ---------------------------------------------------------------------
 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -190,9 +190,12 @@ PERSONAL_PATTERNS = (
 )
 
 
-def fixed_texts(source: dict[str, Any]) -> list[str]:
-    """كل جزء ثابت (ما ليس خانة) على حدة، بترتيب ظهوره — كما تفحصه الواجهة."""
+def shown_texts(source: dict[str, Any]) -> list[str]:
+    """كل جزء يظهر في العقد كما هو (الثابت والقابل للتعديل) على حدة، بترتيب ظهوره — كما تفحصه الواجهة.
+
+    خانات التعبئة لا تُفحص: نصها اسم الخانة ويكتبها الموظف."""
     out: list[str] = []
+    editable = {f.get("id") for f in source.get("fields", []) if isinstance(f, dict) and f.get("kind") == "variable"}
 
     def walk(block: dict[str, Any]) -> None:
         if block.get("type") == "table":
@@ -201,7 +204,7 @@ def fixed_texts(source: dict[str, Any]) -> list[str]:
                     for inner in cell.get("blocks", []):
                         walk(inner)
             return
-        out.extend(s.get("text", "") for s in block.get("spans", []) if s.get("fieldId") is None)
+        out.extend(s.get("text", "") for s in block.get("spans", []) if s.get("fieldId") is None or s.get("fieldId") in editable)
 
     for section in source.get("sections", []):
         for block in section.get("blocks", []):
@@ -210,9 +213,9 @@ def fixed_texts(source: dict[str, Any]) -> list[str]:
 
 
 def personal_data(source: dict[str, Any]) -> list[str]:
-    """أرقام وعناوين تبدو بيانات شخصية في النص الثابت، بالأرقام اللاتينية وبلا تكرار."""
+    """أرقام وعناوين تبدو بيانات شخصية في نص العقد، بالأرقام اللاتينية وبلا تكرار."""
     found: list[str] = []
-    for text in fixed_texts(source):
+    for text in shown_texts(source):
         normal = text.translate(_DIGITS)
         for pattern in PERSONAL_PATTERNS:
             for match in pattern.findall(normal):
@@ -366,7 +369,7 @@ async def publish_template(db: AsyncSession, access: ContractAccess, row_id: uui
     kept = {k for k in kept if isinstance(k, str)} if isinstance(kept, list) else set()
     left = [item for item in personal_data(row.source) if item not in kept]
     if left:
-        raise _bad("في النص الثابت بيانات تبدو شخصية: " + "، ".join(left[:5]) + ". اجعلها خانات أو أقرّ بإبقائها.")
+        raise _bad("في نص العقد بيانات تبدو شخصية: " + "، ".join(left[:5]) + ". اجعلها خانات أو أقرّ بإبقائها.")
     now = datetime.now(UTC)
     sha = content_sha256(row.source)
     row.source = _framed(row.source, row, sha256=sha, date=now.date().isoformat())
