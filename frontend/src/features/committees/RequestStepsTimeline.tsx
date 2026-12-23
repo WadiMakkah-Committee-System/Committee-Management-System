@@ -1,6 +1,7 @@
 import { ArrowUpCircle, CheckCircle2, History, Send, Undo2, XCircle, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { cn, formatDateTime } from '@/lib/utils'
+import { stepRoleLabel } from './requestPeople'
 import type { CommitteeRequestStep } from '@/types'
 
 const ACTION_META: Record<CommitteeRequestStep['action'], { label: string; icon: LucideIcon; tone: string }> = {
@@ -45,7 +46,7 @@ export function RequestStepsTimeline({ steps }: { steps: CommitteeRequestStep[] 
                     <span className="font-semibold text-text-primary">
                       {step.actor.first_name} {step.actor.last_name}
                     </span>
-                    {step.actor_role_name && <span className="text-text-muted"> ({step.actor_role_name})</span>}{' '}
+                    {step.actor_role_name && <span className="text-text-muted"> ({stepRoleLabel(step.actor_role_name)})</span>}{' '}
                     {meta.label}
                   </p>
                   <time dateTime={step.created_at} className="shrink-0 text-xs text-text-muted">

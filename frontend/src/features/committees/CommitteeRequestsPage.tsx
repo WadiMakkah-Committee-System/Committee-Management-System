@@ -17,9 +17,21 @@ import { TableSkeleton } from '@/components/ui/Skeleton'
 import { StatCard } from '@/components/ui/StatCard'
 import { CommitteeRequestStatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
+import { requestSubmitter } from './requestPeople'
 import { CommitteeRequestFormModal, type CommitteeRequestFormSubmitValues } from './CommitteeRequestFormModal'
 import { extractErrorMessage, formatDate } from '@/lib/utils'
 import type { CommitteeFormationRequest } from '@/types'
+
+/** خلية "مقدّم الطلب": اسم مقدّمه، وتحته صاحب الطلب الأصلي لو أرسله مدير الإدارة. */
+function Submitter({ request }: { request: CommitteeFormationRequest }) {
+  const { name, onBehalfOf } = requestSubmitter(request)
+  return (
+    <>
+      {name}
+      {onBehalfOf && <span className="mt-0.5 block text-xs text-text-muted">بطلب من: {onBehalfOf}</span>}
+    </>
+  )
+}
 
 export function CommitteeRequestsPage() {
   const navigate = useNavigate()
@@ -70,7 +82,8 @@ export function CommitteeRequestsPage() {
     return requests.filter(
       (r) =>
         r.committee_name.toLowerCase().includes(q) ||
-        `${r.requester.first_name} ${r.requester.last_name}`.toLowerCase().includes(q),
+        `${r.requester.first_name} ${r.requester.last_name}`.toLowerCase().includes(q) ||
+        requestSubmitter(r).name.toLowerCase().includes(q),
     )
   }, [requests, search])
 
@@ -243,7 +256,7 @@ export function CommitteeRequestsPage() {
                     >
                       <td className="px-4 py-3 font-medium text-text-primary">{req.committee_name}</td>
                       <td className="px-4 py-3 text-text-secondary">
-                        {req.requester.first_name} {req.requester.last_name}
+                        <Submitter request={req} />
                       </td>
                       <td className="px-4 py-3 text-text-secondary">{req.proposed_members.length}</td>
                       <td className="px-4 py-3">
@@ -280,7 +293,7 @@ export function CommitteeRequestsPage() {
                   </div>
                   <div className="flex items-center justify-between text-xs text-text-muted">
                     <span>
-                      {req.requester.first_name} {req.requester.last_name}
+                      <Submitter request={req} />
                     </span>
                     <span>{req.proposed_members.length} أعضاء</span>
                   </div>
