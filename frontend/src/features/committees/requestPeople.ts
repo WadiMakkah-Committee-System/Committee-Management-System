@@ -5,18 +5,15 @@ const fullName = (person: { first_name: string; last_name: string }) => `${perso
 
 /**
  * الهدف: الاسم المعروض كـ"مقدّم الطلب" (طلب صاحب المشروع 2026-12-23): الطلب
- * المرفوع عن طريق مدير الإدارة يظهر باسم المدير بعد ما يرسله، ومعه صاحب
- * الطلب الأصلي. وهو لدى الإدارة، أو طلب مباشر، يظهر باسم من أنشأه.
- * المخرجات: name، وonBehalfOf (صاحب الطلب الأصلي، أو null).
+ * المرفوع عن طريق مدير الإدارة يظهر باسم المدير بعد ما يرسله (صاحب الطلب
+ * الأصلي ظاهر في التسلسل). وهو لدى الإدارة، أو طلب مباشر، باسم من أنشأه.
  * ملاحظة: الباك-إند لا يرسل forwarder لصاحب الطلب، فيبقى طلبه باسمه عنده.
  */
-export function requestSubmitter(
+export function requestSubmitterName(
   request: Pick<CommitteeFormationRequest, 'requester' | 'forwarder' | 'status'>,
-): { name: string; onBehalfOf: string | null } {
-  const requester = fullName(request.requester)
+): string {
   const atDepartment = ['draft', 'returned', 'department_review'].includes(request.status)
-  if (!request.forwarder || atDepartment) return { name: requester, onBehalfOf: null }
-  return { name: fullName(request.forwarder), onBehalfOf: requester }
+  return fullName(!request.forwarder || atDepartment ? request.requester : request.forwarder)
 }
 
 /** صفات التسلسل بأسماء الجهات (المكتب التنفيذي) بدل المسمى التفصيلي للدور. */
