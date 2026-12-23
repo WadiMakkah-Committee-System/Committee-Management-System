@@ -42,6 +42,7 @@ class AuditAction(str, enum.Enum):
     approve = "approve"
     reject = "reject"
     returned = "returned"  # ليس "return" (كلمة محجوزة بلغة Python) — راجعي db/migrations/0010
+    forward = "forward"  # الآدمن أرسل طلب إدارته للمكتب التنفيذي — db/migrations/0056
 
 
 class AuditLog(Base):

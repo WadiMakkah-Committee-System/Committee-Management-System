@@ -50,4 +50,29 @@ describe('RequestPipeline', () => {
     render(<RequestPipeline status="rejected" returnReason={null} />)
     expect(screen.getAllByText('رفض الطلب').length).toBeGreaterThan(0)
   })
+
+  describe('طلب مرفوع عن طريق مدير الإدارة', () => {
+    it('يعرض مرحلة مدير الإدارة، ولا تظهر في الطلب المباشر', () => {
+      const { unmount } = render(<RequestPipeline status="department_review" returnReason={null} viaDepartment />)
+      expect(screen.getAllByText('مراجعة مدير الإدارة').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('مراجعة المكتب التنفيذي').length).toBeGreaterThan(0)
+      unmount()
+      render(<RequestPipeline status="submitted" returnReason={null} />)
+      expect(screen.queryAllByText('مراجعة مدير الإدارة')).toHaveLength(0)
+    })
+
+    it('إرجاع مدير الإدارة وإرجاع المكتب لهما ملاحظتان مختلفتان', () => {
+      const { unmount } = render(<RequestPipeline status="returned" returnReason="سبب" viaDepartment />)
+      expect(screen.getAllByText('أعاده مدير الإدارة للتعديل').length).toBeGreaterThan(0)
+      unmount()
+      render(<RequestPipeline status="department_review" returnReason="سبب" viaDepartment />)
+      expect(screen.getAllByText('أعاده المكتب التنفيذي').length).toBeGreaterThan(0)
+    })
+
+    it('الدائمة: بلا مكتب ولا رئيس تنفيذي', () => {
+      render(<RequestPipeline status="approved" returnReason={null} viaDepartment isPermanent />)
+      expect(screen.getAllByText('تم تشكيل اللجنة').length).toBeGreaterThan(0)
+      expect(screen.queryAllByText('مراجعة المكتب التنفيذي')).toHaveLength(0)
+    })
+  })
 })

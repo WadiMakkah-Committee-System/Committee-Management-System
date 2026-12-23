@@ -39,6 +39,8 @@ from app.db.base import Base
 
 class CommitteeRequestStatus(str, enum.Enum):
     draft = "draft"
+    # لدى مدير الإدارة — لطلبات المستخدمين فقط (dep_id معبّأ، migration 0056).
+    department_review = "department_review"
     submitted = "submitted"
     under_review = "under_review"
     returned = "returned"
@@ -117,6 +119,17 @@ class CommitteeFormationRequest(Base):
     secretary_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=True
     )
+    # رفع الطلب عن طريق مدير الإدارة (migration 0057): الإدارة المباشرة لمقدّم
+    # الطلب. NULL = طلب أنشأه الآدمن بنفسه، ولا يمر بمراجعة الإدارة. لا تتغير
+    # بعد أول إرسال، والانتقالات يفرضها trigger committee_request_department_guard.
+    dep_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("departments.dep_id", ondelete="RESTRICT"), nullable=True
+    )
+    # آخر آدمن وافق على طلب الإدارة (أرسله للمكتب، أو أنشأ به اللجنة الدائمة).
+    forwarded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=True
+    )
+    forwarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     return_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # آخر من رفع الطلب للرئيس التنفيذي ومتى (طلب لاما 2026-11-01 — migration
@@ -136,6 +149,9 @@ class CommitteeFormationRequest(Base):
     requester: Mapped["User"] = relationship(foreign_keys=[requested_by], lazy="selectin")  # noqa: F821
     chair: Mapped["User | None"] = relationship(foreign_keys=[chair_user_id], lazy="selectin")  # noqa: F821
     secretary: Mapped["User | None"] = relationship(foreign_keys=[secretary_user_id], lazy="selectin")  # noqa: F821
+    # يُحمَّلان صراحةً بـcommittee_service._request_load_options فقط.
+    department: Mapped["Department | None"] = relationship(foreign_keys=[dep_id], lazy="raise_on_sql")  # noqa: F821
+    forwarder: Mapped["User | None"] = relationship(foreign_keys=[forwarded_by], lazy="raise_on_sql")  # noqa: F821
     escalator: Mapped["User | None"] = relationship(foreign_keys=[escalated_by], lazy="selectin")  # noqa: F821
     proposed_members: Mapped[list["User"]] = relationship(  # noqa: F821
         secondary=committee_formation_request_members, lazy="selectin"

@@ -107,9 +107,10 @@ async def test_eligible_members_endpoint_ignores_users_view_scope_and_shows_all_
         "/api/v1/committee-requests/eligible-members", headers=actors["admin_headers"]
     )
     assert result.status_code == 200
-    usernames = {u["username"] for u in result.json()}
-    assert "elig_a" in usernames
-    assert "elig_b" in usernames
+    # القائمة ترجع حقول شاشة الاختيار فقط (بلا اسم الدخول) منذ 2026-12-23.
+    emails = {u["email"] for u in result.json()}
+    assert "elig_a@example.com" in emails
+    assert "elig_b@example.com" in emails
 
 
 async def test_eligible_members_endpoint_requires_request_permission(

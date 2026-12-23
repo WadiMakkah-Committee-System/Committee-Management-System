@@ -46,6 +46,8 @@ const EVENT_TONE: Record<string, NotificationTone> = {
   task_reminder: 'warning',
   task_overdue: 'danger',
   committee_request_submitted: 'warning',
+  committee_request_department_review: 'warning',
+  committee_request_returned_to_department: 'warning',
   committee_request_returned_to_admin: 'warning',
   committee_request_returned_to_office: 'warning',
   committee_request_escalated: 'warning',

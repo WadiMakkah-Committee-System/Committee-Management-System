@@ -17,6 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.committee_request import CommitteeDurationType, CommitteeRequestStatus
+from app.models.committee_request_step import CommitteeRequestStepAction
 
 
 class CommitteeMemberUserOut(BaseModel):
@@ -119,6 +120,9 @@ class CommitteeFormationRequestCreate(BaseModel):
     # المدير 2026-11-08)، لو تحدّد يجب أن يكون أحد proposed_member_ids
     # نفس القيد المطبّق على chair_user_id أدناه.
     secretary_user_id: uuid.UUID | None = None
+    # الإدارة التي يُرفع الطلب عن طريق مديرها (migration 0057) — لمن في أكثر من
+    # إدارة. تُتجاهل لمن ينشئ الطلب مباشرة، ويتحقق منها الخادم.
+    dep_id: uuid.UUID | None = None
 
     @field_validator("proposed_member_ids")
     @classmethod
@@ -182,6 +186,8 @@ class CommitteeFormationRequestUpdate(BaseModel):
     # الحالي من قاعدة البيانات، وهذا غير متاح هنا بمستوى Schema فقط).
     chair_user_id: uuid.UUID | None = None
     secretary_user_id: uuid.UUID | None = None
+    # تغيير إدارة الطلب — لصاحبه وهو مسودة فقط.
+    dep_id: uuid.UUID | None = None
 
     @field_validator("proposed_member_ids")
     @classmethod
@@ -191,8 +197,22 @@ class CommitteeFormationRequestUpdate(BaseModel):
         return v
 
 
+class CommitteeRequestNote(BaseModel):
+    """ملاحظة اختيارية عند إرسال الطلب للمرحلة التالية (قرار 2026-12-23)."""
+
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        """نص فارغ أو مسافات = بلا ملاحظة."""
+        return (value.strip() or None) if isinstance(value, str) else value
+
+
 class CommitteeRejectRequest(BaseModel):
     """سبب الرفض — إلزامي عند رفض الرئيس التنفيذي لطلب التشكيل (RF-COM-600، نهائي)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
     rejection_reason: str = Field(min_length=3, max_length=1000)
 
@@ -204,7 +224,46 @@ class CommitteeReturnRequest(BaseModel):
     يرجعه للمكتب التنفيذي.
     """
 
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     return_reason: str = Field(min_length=3, max_length=1000)
+
+
+class RequestDepartmentOut(BaseModel):
+    """إدارة الطلب (معرّف واسم فقط)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    dep_id: uuid.UUID
+    name: str
+
+
+class CommitteeRequestStepOut(BaseModel):
+    """خطوة في تسلسل الطلب: من، وبأي صفة، وماذا فعل، ومتى، وملاحظته."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    step_id: uuid.UUID
+    action: CommitteeRequestStepAction
+    actor: CommitteeMemberUserOut
+    actor_role_name: str | None
+    note: str | None
+    created_at: datetime
+
+
+class EligibleMemberOut(CommitteeMemberUserOut):
+    """
+    مرشح لعضوية اللجنة: ما تحتاجه شاشة الاختيار فقط (بلا اسم الدخول والأدوار
+    وآخر دخول)، لأن القائمة صارت متاحة لأي دور يرفع طلبًا.
+    """
+
+    class _Named(BaseModel):
+        model_config = ConfigDict(from_attributes=True)
+
+        name: str
+
+    job_title: _Named | None = None
+    department: _Named | None = None
 
 
 class CommitteeFormationRequestOut(BaseModel):
@@ -232,6 +291,14 @@ class CommitteeFormationRequestOut(BaseModel):
     # آخر من رفع الطلب للرئيس التنفيذي ومتى (None = لم يُرفع بعد) — 2026-11-01.
     escalator: CommitteeMemberUserOut | None = None
     escalated_at: datetime | None = None
+    # إدارة الطلب (None = طلب أنشأه الآدمن مباشرة)، والآدمن اللي وافق عليه.
+    department: RequestDepartmentOut | None = None
+    forwarder: CommitteeMemberUserOut | None = None
+    forwarded_at: datetime | None = None
+    # هل المستخدم الحالي آدمن إدارة الطلب (تعديل/إرسال/إرجاع وهو لديه)؟
+    can_department_review: bool = False
+    # التسلسل والملاحظات — None في القوائم، ولمقدّم طلب الإدارة دائمًا.
+    steps: list[CommitteeRequestStepOut] | None = None
     created_at: datetime
     updated_at: datetime
 

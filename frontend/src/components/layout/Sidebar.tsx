@@ -65,7 +65,12 @@ const NAV_ITEMS: NavItem[] = [
         label: 'طلبات تشكيل اللجان',
         icon: ClipboardList,
         path: '/committees/requests',
-        requiredPermission: ['committees.request.create', 'committees.request.view'],
+        requiredPermission: [
+          'committees.request.create',
+          'committees.request.view',
+          'committees.request.propose',
+          'committees.request.department_review',
+        ],
       },
       {
         label: 'اللجان المعتمدة',
