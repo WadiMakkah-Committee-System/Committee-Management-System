@@ -8,6 +8,7 @@ from app.models.audit_log import AuditAction, AuditLog
 from app.models.committee import Committee
 from app.models.committee_change import CommitteeChange, CommitteeChangeType
 from app.models.committee_request import CommitteeFormationRequest, CommitteeRequestStatus
+from app.models.committee_request_step import CommitteeRequestStep, CommitteeRequestStepAction
 from app.models.decision import (
     Decision,
     DecisionClassification,
@@ -52,6 +53,8 @@ __all__ = [
     "Committee",
     "CommitteeFormationRequest",
     "CommitteeRequestStatus",
+    "CommitteeRequestStep",
+    "CommitteeRequestStepAction",
     "Decision",
     "DecisionClassification",
     "DecisionStatus",
