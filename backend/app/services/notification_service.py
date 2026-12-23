@@ -61,7 +61,7 @@ from app.core.email_client import EmailAttachment, send_email
 from app.core.redis_client import redis_client
 from app.db.session import AsyncSessionLocal
 from app.models.committee import Committee
-from app.models.committee_request import CommitteeFormationRequest
+from app.models.committee_request import CommitteeFormationRequest, CommitteeRequestStatus
 from app.models.decision import Decision
 from app.models.meeting import Meeting
 from app.models.meeting_minutes import MeetingMinutes
@@ -71,6 +71,7 @@ from app.models.task import Task, TaskStatus
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.models.user_role import UserRole
+from app.services import committee_request_flow
 
 
 class NotificationNotFoundError(Exception):
@@ -767,10 +768,48 @@ async def notify_committee_expired(committee: Committee) -> None:
 # =====================================================================
 
 
+async def _notify_department_reviewers(
+    request: CommitteeFormationRequest,
+    *,
+    event_type: str,
+    title: str,
+    body: str | None,
+    actor_user_id: uuid.UUID,
+) -> None:
+    """إشعار لمراجعي إدارة الطلب المباشرة فقط (لا يصل لآدمن الإدارة الأم)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            recipient_ids = await committee_request_flow.department_reviewer_ids(session, request.dep_id)
+    except Exception:
+        logger.exception("فشل جلب مراجعي إدارة طلب التشكيل")
+        return
+    await _notify_many(
+        recipient_ids,
+        event_type=event_type,
+        title=title,
+        body=body,
+        related_entity_type="committee_request",
+        related_entity_id=request.request_id,
+        exclude_user_id=actor_user_id,
+    )
+
+
 async def notify_committee_request_submitted(
     request: CommitteeFormationRequest, *, actor_user_id: uuid.UUID
 ) -> None:
-    """إرسال/إعادة إرسال الطلب → بث لكل من يملك committees.request.update (المكتب التنفيذي)."""
+    """
+    الطلب وصل للمرحلة التالية: لدى مدير الإدارة → مراجعو الإدارة المباشرة،
+    وإلا → كل من يملك committees.request.update (المكتب التنفيذي).
+    """
+    if request.status == CommitteeRequestStatus.department_review:
+        await _notify_department_reviewers(
+            request,
+            event_type="committee_request_department_review",
+            title=f"طلب تشكيل لجنة بانتظار مراجعتك: {request.committee_name}",
+            body=f"مقدّم الطلب: {request.requester.first_name} {request.requester.last_name}",
+            actor_user_id=actor_user_id,
+        )
+        return
     await _notify_permission_holders(
         "committees.request.update",
         event_type="committee_request_submitted",
@@ -784,7 +823,19 @@ async def notify_committee_request_submitted(
 async def notify_committee_request_returned_to_admin(
     request: CommitteeFormationRequest, *, actor_user_id: uuid.UUID
 ) -> None:
-    """المكتب التنفيذي يرجع الطلب لصاحبه → إشعار لصاحب الطلب فقط."""
+    """
+    إرجاع الطلب خطوة للخلف مع السبب: طلب إدارة أرجعه المكتب → مراجعو الإدارة،
+    وإلا → مقدّم الطلب.
+    """
+    if request.status == CommitteeRequestStatus.department_review:
+        await _notify_department_reviewers(
+            request,
+            event_type="committee_request_returned_to_department",
+            title=f"طلب لجنة أُعيد من المكتب التنفيذي: {request.committee_name}",
+            body=request.return_reason,
+            actor_user_id=actor_user_id,
+        )
+        return
     if request.requested_by == actor_user_id:
         return
     await _notify_user(
@@ -831,14 +882,14 @@ async def notify_committee_request_approved(
 ) -> None:
     """إشعار صاحب الطلب باعتماده نهائيًا (داخل النظام فقط — راجعي
     notify_committee_created أدناه للبريد الموجَّه لأعضاء اللجنة أنفسهم)."""
-    if request.requested_by == actor_user_id:
-        return
-    await _notify_user(
-        request.requested_by,
+    # مقدّم الطلب، والآدمن اللي أرسله لو كان طلب إدارة (قرار 2026-12-23).
+    await _notify_many(
+        [uid for uid in (request.requested_by, request.forwarded_by) if uid is not None],
         event_type="committee_request_approved",
-        title=f"تم اعتماد طلب لجنتك: {request.committee_name}",
+        title=f"تم اعتماد طلب تشكيل اللجنة: {request.committee_name}",
         related_entity_type="committee_request",
         related_entity_id=request.request_id,
+        exclude_user_id=actor_user_id,
     )
 
 
@@ -874,15 +925,15 @@ async def notify_committee_request_rejected(
     request: CommitteeFormationRequest, *, actor_user_id: uuid.UUID
 ) -> None:
     """إشعار صاحب الطلب برفضه، مع سبب الرفض."""
-    if request.requested_by == actor_user_id:
-        return
-    await _notify_user(
-        request.requested_by,
+    # مقدّم الطلب، والآدمن اللي أرسله لو كان طلب إدارة (قرار 2026-12-23).
+    await _notify_many(
+        [uid for uid in (request.requested_by, request.forwarded_by) if uid is not None],
         event_type="committee_request_rejected",
-        title=f"تم رفض طلب لجنتك: {request.committee_name}",
+        title=f"تم رفض طلب تشكيل اللجنة: {request.committee_name}",
         body=request.rejection_reason,
         related_entity_type="committee_request",
         related_entity_id=request.request_id,
+        exclude_user_id=actor_user_id,
     )
 
 

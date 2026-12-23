@@ -40,6 +40,11 @@ project_memory: phase2-committee-formation-requests.md لتفاصيل القرا
   مع سبب (return_to_office_request → under_review، ليعدّل المكتب ويرفعه
   مرة ثانية).
 
+رفع الطلب عن طريق مدير الإدارة (قرار 2026-12-23 — migration 0057): طلب المستخدم
+(dep_id معبّأ) يُرسل من draft/returned إلى department_review عند آدمن إدارته
+المباشرة، وهو يرسله للمكتب أو يرجعه (committee_request_review_service). إرجاع
+المكتب لهذا الطلب يذهب للآدمن وليس للمستخدم. الرؤية في committee_request_flow.
+
 قرار موثّق مهم (يخالف SRS Use Case #5 وpermissions.xlsx عمدًا، بموافقة
 المستخدمة): عضوية اللجنة وبياناتها بعد الاعتماد **مقفلة نهائيًا لكل
 الأدوار بدون استثناء** — لا يوجد هنا ولا في طبقة الـAPI أي دالة تعدّل
@@ -72,6 +77,7 @@ from app.models.committee_request import (
     CommitteeFormationRequest,
     CommitteeRequestStatus,
 )
+from app.models.committee_request_step import CommitteeRequestStepAction
 from app.models.decision import Decision
 from app.models.department import Department
 from app.models.meeting import Meeting
@@ -79,6 +85,7 @@ from app.models.role import BROAD_SCOPES, DEPARTMENT_SCOPES, Permission, Role, R
 from app.models.task import Task
 from app.models.user import User
 from app.services import audit_service
+from app.services import committee_request_flow as flow
 
 
 class CommitteeRequestNotFoundError(Exception):
@@ -126,6 +133,8 @@ def _request_load_options(*, with_committee: bool) -> tuple:
         *_user_columns(joinedload(CommitteeFormationRequest.requester)),
         *_user_columns(joinedload(CommitteeFormationRequest.chair)),
         *_user_columns(joinedload(CommitteeFormationRequest.escalator)),
+        *_user_columns(joinedload(CommitteeFormationRequest.forwarder)),
+        *_user_columns(joinedload(CommitteeFormationRequest.department)),
         members,
         members.joinedload(User.department).raiseload("*", sql_only=True),
         members.joinedload(User.job_title).raiseload("*", sql_only=True),
@@ -138,8 +147,11 @@ def _request_load_options(*, with_committee: bool) -> tuple:
     return tuple(options)
 
 
-async def _load_request(db: AsyncSession, request_id: uuid.UUID) -> CommitteeFormationRequest | None:
-    result = await db.execute(
+async def _load_request(
+    db: AsyncSession, request_id: uuid.UUID, *, lock: bool = False
+) -> CommitteeFormationRequest | None:
+    """lock=True يقفل صف الطلب حتى نهاية المعاملة (لكل انتقال حالة أو تعديل)."""
+    stmt = (
         select(CommitteeFormationRequest)
         # إعادة هيكلة 2026-10-24: راجعي _request_load_options. committee
         # مُحمَّلة صراحةً لأن approve_request يستدعي _get_request_or_raise
@@ -156,14 +168,27 @@ async def _load_request(db: AsyncSession, request_id: uuid.UUID) -> CommitteeFor
         .execution_options(populate_existing=True)
         .where(CommitteeFormationRequest.request_id == request_id)
     )
+    if lock:
+        stmt = stmt.with_for_update(of=CommitteeFormationRequest)
+    result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
 
-async def _get_request_or_raise(db: AsyncSession, request_id: uuid.UUID) -> CommitteeFormationRequest:
-    request = await _load_request(db, request_id)
+async def _get_request_or_raise(
+    db: AsyncSession, request_id: uuid.UUID, *, lock: bool = False
+) -> CommitteeFormationRequest:
+    request = await _load_request(db, request_id, lock=lock)
     if request is None:
         raise CommitteeRequestNotFoundError("طلب تشكيل اللجنة غير موجود")
     return request
+
+
+async def _finish(db: AsyncSession, request_id: uuid.UUID) -> CommitteeFormationRequest:
+    """flush ثم إعادة تحميل الطلب داخل نفس المعاملة ثم commit (نفس نمط بقية الدوال)."""
+    await db.flush()
+    result = await _get_request_or_raise(db, request_id)
+    await db.commit()
+    return result
 
 
 async def _resolve_members(db: AsyncSession, member_ids: list[uuid.UUID]) -> list[User]:
@@ -226,7 +251,7 @@ def _iso(value: date | None) -> str | None:
 async def create_request(
     db: AsyncSession,
     *,
-    actor_user_id: uuid.UUID,
+    actor: User,
     committee_name: str,
     statement: str | None,
     duration_type: CommitteeDurationType,
@@ -235,6 +260,7 @@ async def create_request(
     proposed_member_ids: list[uuid.UUID],
     chair_user_id: uuid.UUID,
     secretary_user_id: uuid.UUID | None = None,
+    dep_id: uuid.UUID | None = None,
 ) -> CommitteeFormationRequest:
     """
     إنشاء طلب تشكيل لجنة جديد بحالة draft (RF-COM-100/200) — لا يُرسل
@@ -244,7 +270,15 @@ async def create_request(
     يتحقق من هذا أصلًا عند وجود الحقلين معًا بنفس الطلب، لكن نعيد التحقق
     هنا أيضًا (طبقة الخدمة هي مصدر الحقيقة الفعلي، والـSchema مجرد تحقق
     مبكر لتجربة مستخدم أفضل).
+
+    dep_id: لمن دوره الحالي يرفع الطلب لمدير الإدارة فقط (بلا
+    committees.request.create). من يملك الإنشاء يبقى على المسار المباشر ويُتجاهل.
     """
+    access = flow.RequestAccess.of(actor)
+    actor_user_id = access.user_id
+    request_dep_id = (
+        None if flow.CREATE in access.codes else await flow.resolve_department(db, access, dep_id)
+    )
     start_date, end_date = _resolve_period(duration_type, start_date, end_date)
     members = await _resolve_members(db, proposed_member_ids)
     if chair_user_id not in {m.user_id for m in members}:
@@ -260,6 +294,7 @@ async def create_request(
         end_date=end_date,
         status=CommitteeRequestStatus.draft,
         requested_by=actor_user_id,
+        dep_id=request_dep_id,
         proposed_members=members,
         chair_user_id=chair_user_id,
         secretary_user_id=secretary_user_id,
@@ -277,6 +312,7 @@ async def create_request(
             "committee_name": committee_name,
             "member_count": len(members),
             "duration_type": duration_type.value,
+            "dep_id": str(request_dep_id) if request_dep_id else None,
         },
     )
 
@@ -287,80 +323,33 @@ async def create_request(
     return result
 
 
-def _visible_statuses_for(actor: User) -> list[CommitteeRequestStatus]:
+async def list_requests(db: AsyncSession, *, actor: User) -> list[CommitteeFormationRequest]:
     """
-    يحدّد أي حالات طلب تظهر لغير مالك الطلب (يُستدعى فقط لمن يملك
-    committees.request.view بنطاق department/all — can_view_all=True) —
-    قرار موثّق مع المستخدمة 2026-09-13: المسودة (draft) خاصة بمقدّمها
-    فقط ولا تظهر لأي طرف آخر مهما كانت صلاحيته قبل submit_request؛
-    الرئيس التنفيذي (committees.request.approve) تحديدًا لا يشوف الطلب
-    إلا بعد ما المكتب التنفيذي يرفعه له فعليًا (escalate_request →
-    pending_approval) — وليس فور إرساله للمكتب مباشرة. المكتب التنفيذي
-    (committees.request.update/escalate) يشوف كل شيء إرسل submitted
-    فما بعده (بما فيها returned، لأنه هو من يرجعها).
-
-    هذا يصحّح ثغرة كانت موجودة: can_view_all كانت تُستخدم وحدها بدون أي
-    تمييز على status، فتُرجع كل الحالات (حتى draft) لأي دور يملك النطاق
-    الأوسع — بغض النظر عن مكانه الفعلي بدورة حياة الطلب.
+    قائمة الطلبات الظاهرة للمستخدم بدوره الحالي: طلباته بكل حالاتها، وطلبات
+    الإدارات اللي يراجعها (بلا المسودات)، وطلبات البقية لمن يملك
+    committees.request.view بنطاق واسع حسب الحالات المسموحة له.
+    القواعد كاملة في committee_request_flow.visibility_clause.
     """
-    if actor.scope_for("committees.request.approve") in BROAD_SCOPES:
-        return [
-            CommitteeRequestStatus.pending_approval,
-            CommitteeRequestStatus.approved,
-            CommitteeRequestStatus.rejected,
-        ]
-    # المكتب التنفيذي (أو أي دور آخر بنطاق واسع على committees.request.view
-    # بدون approve) — كل شيء عدا draft.
-    return [s for s in CommitteeRequestStatus if s != CommitteeRequestStatus.draft]
-
-
-async def list_requests(
-    db: AsyncSession, *, actor: User, can_view_all: bool
-) -> list[CommitteeFormationRequest]:
-    """
-    عرض قائمة الطلبات. مالك الطلب يشوف طلباته هو بكل حالاتها دائمًا
-    (استثناء ملكية شبيه بنمط GET /users/me الموثّق مسبقًا بالمشروع، وإلا
-    ما راح يقدر يتابع حالة طلبه بعد إرساله). من يملك committees.request.view
-    بنطاق department/all (المكتب التنفيذي/الرئيس التنفيذي/super_admin)
-    يشوف زيادة على طلباته طلبات البقية — لكن فقط الحالات المسموح له
-    برؤيتها حسب دوره (راجعي _visible_statuses_for)، وليس كل الحالات
-    بلا تمييز.
-    """
-    stmt = (
+    result = await db.execute(
         select(CommitteeFormationRequest)
         .options(*_request_load_options(with_committee=True))
+        .where(flow.visibility_clause(flow.RequestAccess.of(actor)))
         .order_by(CommitteeFormationRequest.created_at.desc())
     )
-    if not can_view_all:
-        stmt = stmt.where(CommitteeFormationRequest.requested_by == actor.user_id)
-    else:
-        visible_statuses = _visible_statuses_for(actor)
-        stmt = stmt.where(
-            or_(
-                CommitteeFormationRequest.requested_by == actor.user_id,
-                CommitteeFormationRequest.status.in_(visible_statuses),
-            )
-        )
-    result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
 async def get_request(
-    db: AsyncSession, *, request_id: uuid.UUID, actor: User, can_view_all: bool
+    db: AsyncSession, *, request_id: uuid.UUID, actor: User
 ) -> CommitteeFormationRequest:
     """
-    تفاصيل طلب واحد — نفس قاعدة الوصول في list_requests (ملكية دائمًا، أو
-    صلاحية عامة مع تقييد الحالة حسب _visible_statuses_for). تفرض القاعدة
-    هنا أيضًا (وليس فقط بالقائمة) حتى لا يقدر أحد يشوف تفاصيل طلب بحالة
-    غير مسموح له بها بمعرفة الـ request_id مباشرة.
+    تفاصيل طلب واحد — نفس قاعدة الوصول في list_requests، حتى لا يصل أحد لطلب
+    غير مسموح له بمعرفة الـ request_id مباشرة. الأخطاء: 404 و403.
     """
+    access = flow.RequestAccess.of(actor)
     request = await _get_request_or_raise(db, request_id)
-    if request.requested_by == actor.user_id:
-        return request
-    if not can_view_all:
+    if flow.viewer_level(access, request) is None:
         raise CommitteeRequestForbiddenError("ليست لديك صلاحية لعرض هذا الطلب")
-    if request.status not in _visible_statuses_for(actor):
-        raise CommitteeRequestForbiddenError("ليست لديك صلاحية لعرض هذا الطلب بحالته الحالية")
     return request
 
 
@@ -377,6 +366,7 @@ async def update_request(
     proposed_member_ids: list[uuid.UUID] | None,
     chair_user_id: uuid.UUID | None,
     secretary_user_id: uuid.UUID | None = None,
+    dep_id: uuid.UUID | None = None,
 ) -> CommitteeFormationRequest:
     """
     تعديل طلب قائم. توحيد صلاحية التعديل (مراجعة لاما 2026-08-30 — "لا
@@ -392,6 +382,8 @@ async def update_request(
       حصرًا لصاحب الطلب (قرار عمل موثّق مسبقًا، لم يتغيّر بالتوحيد). returned
       تحديدًا تعني أن المكتب التنفيذي أرجع الطلب لصاحبه مع سبب — يعدّله
       صاحبه ويعيد إرساله (submit_request).
+    - department_review: آدمن إدارة الطلب فقط (committees.request.department_review
+      في نفس الإدارة) — لا مقدّم الطلب ولا المكتب التنفيذي.
     - submitted/under_review: نطاق department/all فقط (المكتب التنفيذي
       وما فوقه) — نطاق own وحده لا يكفي هنا، حتى لو كان actor هو نفسه
       مقدّم الطلب (لا يقدر يعدّله بعد إرساله، هذا القرار موثّق مسبقًا).
@@ -403,7 +395,8 @@ async def update_request(
     super_admin مستثنى دائمًا من فحص النطاق (نمط isOwner || isSuperAdmin
     الموثّق بالمشروع) — لا يُقفَل بسبب نطاق ضيق مسجَّل لدوره بالخطأ.
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
     scope = actor.scope_for("committees.request.update")
 
     if request.status in (CommitteeRequestStatus.draft, CommitteeRequestStatus.returned):
@@ -411,6 +404,13 @@ async def update_request(
         if not actor.is_super_admin and not is_owner:
             raise CommitteeRequestForbiddenError(
                 "لا يمكن تعديل الطلب في هذه الحالة إلا من مقدّمه"
+            )
+        if not access.can_work_as_owner(request):
+            raise CommitteeRequestForbiddenError("دورك الحالي لا يسمح بتعديل هذا الطلب")
+    elif request.status == CommitteeRequestStatus.department_review:
+        if not access.reviews(request):
+            raise CommitteeRequestForbiddenError(
+                "الطلب لدى مدير الإدارة، ولا يمكن تعديله إلا منه"
             )
     elif request.status in (
         CommitteeRequestStatus.submitted,
@@ -428,6 +428,11 @@ async def update_request(
         raise CommitteeRequestInvalidTransitionError(
             "الطلب في حالة نهائية (معتمد أو مرفوض) ولا يمكن تعديله"
         )
+
+    if dep_id is not None and dep_id != request.dep_id:
+        if request.dep_id is None or request.status != CommitteeRequestStatus.draft:
+            raise ValueError("لا يمكن تغيير إدارة الطلب بعد إرساله")
+        request.dep_id = await flow.resolve_department(db, access, dep_id)
 
     new_type = duration_type if duration_type is not None else request.duration_type
     # بعد الإرسال للمكتب (مؤقتة حتمًا) لا يتغيّر النوع: تحويلها لدائمة هنا
@@ -496,7 +501,7 @@ async def update_request(
 
 
 async def submit_request(
-    db: AsyncSession, *, actor: User, request_id: uuid.UUID
+    db: AsyncSession, *, actor: User, request_id: uuid.UUID, note: str | None = None
 ) -> CommitteeFormationRequest:
     """
     draft/returned → submitted (RF-COM-300). الصلاحية المطلوبة على مستوى
@@ -506,8 +511,13 @@ async def submit_request(
     هو فقط، وليس طلب غيره (الإرسال تسليم الطلب من صاحبه، وليس "مراجعة").
     returned مسموحة أيضًا (وليس فقط draft) — بعد إرجاع المكتب التنفيذي
     الطلب مع سبب، يعدّله مقدّم الطلب ثم يعيد إرساله بنفس هذا الإجراء.
+
+    طلب الإدارة (dep_id معبّأ) يذهب لآدمن الإدارة (department_review) مهما كان
+    نوع اللجنة، ويُرفض لو ما فيه آدمن نشط يستقبله (ValueError → 400).
+    note: ملاحظة اختيارية تظهر في التسلسل.
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     if request.status not in (CommitteeRequestStatus.draft, CommitteeRequestStatus.returned):
         raise CommitteeRequestInvalidTransitionError(
@@ -515,8 +525,28 @@ async def submit_request(
         )
     if request.requested_by != actor.user_id and not actor.is_super_admin:
         raise CommitteeRequestForbiddenError("لا يمكن إرسال الطلب إلا من مقدّمه")
+    if not access.can_work_as_owner(request):
+        raise CommitteeRequestForbiddenError("دورك الحالي لا يسمح بإرسال هذا الطلب")
 
     from_status = request.status
+
+    if request.dep_id is not None:
+        if not await flow.department_reviewer_ids(db, request.dep_id):
+            raise ValueError(
+                "لا يوجد مدير لهذه الإدارة يستقبل الطلب حاليًا. يُرجى التواصل مع مسؤول النظام"
+            )
+        request.status = CommitteeRequestStatus.department_review
+        request.return_reason = None
+        flow.add_step(db, access, request_id, CommitteeRequestStepAction.sent_to_department, note)
+        await audit_service.log_action(
+            db,
+            actor_user_id=access.user_id,
+            action_type="submit",
+            target_type="committee_formation_request",
+            target_id=request_id,
+            metadata={"from_status": from_status.value, "to_status": request.status.value},
+        )
+        return await _finish(db, request_id)
 
     # قرار لاما 2026-12-03: اللجنة الدائمة لا تمر على المكتب التنفيذي ولا
     # الرئيس التنفيذي — زر "إنشاء" بالواجهة يستدعي نفس هذا الإجراء، فتُنشأ
@@ -525,6 +555,7 @@ async def submit_request(
         request.status = CommitteeRequestStatus.approved
         request.return_reason = None
         await _create_committee_from_request(db, request)
+        flow.add_step(db, access, request_id, CommitteeRequestStepAction.approved, note)
         await audit_service.log_action(
             db,
             actor_user_id=actor.user_id,
@@ -546,6 +577,7 @@ async def submit_request(
 
     request.status = CommitteeRequestStatus.submitted
     request.return_reason = None  # سبب الإرجاع لم يعد ساريًا بعد إعادة الإرسال (السجل الكامل في audit_logs)
+    flow.add_step(db, access, request_id, CommitteeRequestStepAction.sent_to_office, note)
 
     await audit_service.log_action(
         db,
@@ -577,8 +609,12 @@ async def return_to_admin_request(
     أيضًا بنطاق own (منذ migration 0015، ليقدر يعدّل مسودته)، يجب فحص
     النطاق هنا صراحة: الإرجاع فعل مراجع (reviewer) حصرًا، وليس فعل مالك —
     نطاق own وحده لا يكفي (حتى لو كان actor هو مقدّم الطلب نفسه).
+
+    طلب الإدارة (dep_id معبّأ) يرجع لآدمن الإدارة (department_review)، وهو يعدّله
+    أو يرجعه لصاحبه (قرار 2026-12-23).
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     scope = actor.scope_for("committees.request.update")
     if scope not in BROAD_SCOPES and not actor.is_super_admin:
@@ -592,8 +628,20 @@ async def return_to_admin_request(
             "لا يمكن إرجاع طلب للادمن إلا وهو submitted أو under_review"
         )
 
-    request.status = CommitteeRequestStatus.returned
+    to_department = request.dep_id is not None
+    request.status = (
+        CommitteeRequestStatus.department_review if to_department else CommitteeRequestStatus.returned
+    )
     request.return_reason = return_reason
+    flow.add_step(
+        db,
+        access,
+        request_id,
+        CommitteeRequestStepAction.returned_to_department
+        if to_department
+        else CommitteeRequestStepAction.returned_to_requester,
+        return_reason,
+    )
 
     await audit_service.log_action(
         db,
@@ -601,7 +649,7 @@ async def return_to_admin_request(
         action_type="returned",
         target_type="committee_formation_request",
         target_id=request.request_id,
-        metadata={"direction": "office_to_admin", "return_reason": return_reason},
+        metadata={"direction": "office_to_department" if to_department else "office_to_admin", "return_reason": return_reason},
     )
 
     # تحسين أداء 2026-10-28: إعادة التحميل داخل نفس المعاملة قبل commit (بعد flush) بدل بعده — توفّر رحلتي BEGIN/ROLLBACK لمعاملة قراءة ثانية.
@@ -620,7 +668,8 @@ async def return_to_office_request(
     ويرفعه مرة ثانية عبر escalate_request. مختلف عمدًا عن reject_request
     (رفض نهائي، لا رجعة فيه) — هذا مسار غير نهائي.
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     if request.status != CommitteeRequestStatus.pending_approval:
         raise CommitteeRequestInvalidTransitionError(
@@ -629,6 +678,7 @@ async def return_to_office_request(
 
     request.status = CommitteeRequestStatus.under_review
     request.return_reason = return_reason
+    flow.add_step(db, access, request_id, CommitteeRequestStepAction.returned_to_office, return_reason)
 
     await audit_service.log_action(
         db,
@@ -647,14 +697,15 @@ async def return_to_office_request(
 
 
 async def escalate_request(
-    db: AsyncSession, *, actor: User, request_id: uuid.UUID
+    db: AsyncSession, *, actor: User, request_id: uuid.UUID, note: str | None = None
 ) -> CommitteeFormationRequest:
     """
     submitted/under_review → pending_approval (RF-COM-400 / Use Case #4).
     المكتب التنفيذي فقط — الصلاحية مفروضة أصلًا على مستوى الراوت
     (committees.request.escalate)، هنا فقط نتحقق من صحة الحالة الحالية.
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     if request.status not in (
         CommitteeRequestStatus.submitted,
@@ -670,6 +721,7 @@ async def escalate_request(
     # (آخر رفع — يُستبدل لو أُرجع الطلب ثم رُفع مرة ثانية).
     request.escalated_by = actor.user_id
     request.escalated_at = datetime.now(timezone.utc)
+    flow.add_step(db, access, request_id, CommitteeRequestStepAction.escalated, note)
 
     await audit_service.log_action(
         db,
@@ -766,7 +818,8 @@ async def approve_request(
     committees وcommittee_members تلقائيًا من الأعضاء المقترحين اللحظيين
     (BRS ص12: "فتتشكل اللجنة بشكل رسمي"). الرئيس التنفيذي فقط.
     """
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     if request.status != CommitteeRequestStatus.pending_approval:
         raise CommitteeRequestInvalidTransitionError(
@@ -776,6 +829,7 @@ async def approve_request(
     request.status = CommitteeRequestStatus.approved
 
     await _create_committee_from_request(db, request)
+    flow.add_step(db, access, request_id, CommitteeRequestStepAction.approved)
 
     await audit_service.log_action(
         db,
@@ -1351,7 +1405,8 @@ async def reject_request(
     db: AsyncSession, *, actor: User, request_id: uuid.UUID, rejection_reason: str
 ) -> CommitteeFormationRequest:
     """pending_approval → rejected (RF-COM-600 / Use Case #7). الرئيس التنفيذي فقط، مع سبب إلزامي."""
-    request = await _get_request_or_raise(db, request_id)
+    access = flow.RequestAccess.of(actor)
+    request = await _get_request_or_raise(db, request_id, lock=True)
 
     if request.status != CommitteeRequestStatus.pending_approval:
         raise CommitteeRequestInvalidTransitionError(
@@ -1360,6 +1415,7 @@ async def reject_request(
 
     request.status = CommitteeRequestStatus.rejected
     request.rejection_reason = rejection_reason
+    flow.add_step(db, access, request_id, CommitteeRequestStepAction.rejected, rejection_reason)
 
     await audit_service.log_action(
         db,

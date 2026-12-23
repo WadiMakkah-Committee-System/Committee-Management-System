@@ -149,6 +149,9 @@ class CommitteeFormationRequest(Base):
     requester: Mapped["User"] = relationship(foreign_keys=[requested_by], lazy="selectin")  # noqa: F821
     chair: Mapped["User | None"] = relationship(foreign_keys=[chair_user_id], lazy="selectin")  # noqa: F821
     secretary: Mapped["User | None"] = relationship(foreign_keys=[secretary_user_id], lazy="selectin")  # noqa: F821
+    # يُحمَّلان صراحةً بـcommittee_service._request_load_options فقط.
+    department: Mapped["Department | None"] = relationship(foreign_keys=[dep_id], lazy="raise_on_sql")  # noqa: F821
+    forwarder: Mapped["User | None"] = relationship(foreign_keys=[forwarded_by], lazy="raise_on_sql")  # noqa: F821
     escalator: Mapped["User | None"] = relationship(foreign_keys=[escalated_by], lazy="selectin")  # noqa: F821
     proposed_members: Mapped[list["User"]] = relationship(  # noqa: F821
         secondary=committee_formation_request_members, lazy="selectin"

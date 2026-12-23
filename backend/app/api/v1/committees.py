@@ -12,7 +12,12 @@
                                               فقط، نطاق أوسع = كل الطلبات)
 - PATCH  /committee-requests/{id}          → committees.request.update (نطاق own +
                                               draft/returned، أو نطاق أوسع + submitted/under_review)
-- POST   /{id}/submit                      → committees.request.update + ملكية فعلية (draft أو returned)
+- POST   /{id}/submit                      → ملكية فعلية (draft أو returned)، .update أو .propose
+رفع الطلب عن طريق مدير الإدارة (قرار 2026-12-23 — committee_request_flow.py):
+- POST   /committee-requests               → أو committees.request.propose (يمر على مدير الإدارة)
+- GET    /my-departments                   → committees.request.propose
+- POST   /{id}/forward                     → committees.request.department_review (الآدمن → المكتب)
+- POST   /{id}/return-to-requester         → committees.request.department_review (الآدمن → مقدّم الطلب)
 - POST   /{id}/return-to-admin             → committees.request.update (المكتب التنفيذي → الادمن)
 - POST   /{id}/escalate                    → committees.request.escalate (المكتب التنفيذي)
 - POST   /{id}/approve, /{id}/reject       → committees.request.approve (الرئيس التنفيذي، نهائي)
@@ -32,8 +37,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background import run_detached
 from app.core.dependencies import CurrentUser, require_permission
 from app.db.session import get_db
-from app.models.committee_request import CommitteeRequestStatus
-from app.models.role import BROAD_SCOPES
+from app.models.committee_request import CommitteeFormationRequest, CommitteeRequestStatus
+from app.models.committee_request_step import CommitteeRequestStepAction
+from app.models.user import User
 from app.schemas.committee import (
     CommitteeCapabilitiesOut,
     CommitteeChangeOut,
@@ -46,12 +52,22 @@ from app.schemas.committee import (
     CommitteeFormationRequestUpdate,
     CommitteeOut,
     CommitteeRejectRequest,
+    CommitteeRequestNote,
+    CommitteeRequestStepOut,
     CommitteeReturnRequest,
     CommitteeUpdate,
     DepartmentMemberElsewhereOut,
+    EligibleMemberOut,
+    RequestDepartmentOut,
 )
-from app.schemas.user import UserOut
-from app.services import committee_membership_service, committee_service, notification_service, user_service
+from app.services import (
+    committee_membership_service,
+    committee_request_review_service,
+    committee_service,
+    notification_service,
+    user_service,
+)
+from app.services import committee_request_flow as flow
 from app.services.committee_service import (
     CommitteeForbiddenError,
     CommitteeNotFoundError,
@@ -82,11 +98,53 @@ def _handle_errors(exc: Exception) -> HTTPException:
     raise exc
 
 
+async def _request_out(
+    db: AsyncSession,
+    actor: User,
+    request: CommitteeFormationRequest,
+    *,
+    with_steps: bool = True,
+) -> CommitteeFormationRequestOut:
+    """
+    الهدف: شكل الطلب المُرجَع حسب المشاهد — نقطة واحدة لكل الراوتات.
+    قواعد العمل:
+    - مقدّم طلب الإدارة: الطلب وحالته وسبب الإرجاع إليه أو الرفض فقط. التسلسل
+      والأسماء وسبب الإرجاع بين المراحل لا تخرج من الخادم أصلًا.
+    - الآدمن: التسلسل، بدون ملاحظة المكتب التنفيذي للرئيس التنفيذي.
+    - المكتب التنفيذي والرئيس التنفيذي: كل شيء.
+    with_steps=False للقوائم (بلا استعلام لكل طلب).
+    """
+    access = flow.RequestAccess.of(actor)
+    level = flow.viewer_level(access, request)
+    out = CommitteeFormationRequestOut.model_validate(request)
+    out.can_department_review = access.reviews(request)
+    if level is None:
+        # نفّذ إجراءً مصرّحًا أخرج الطلب من نطاق رؤيته (مثل إرجاع الرئيس
+        # التنفيذي للمكتب): رد الإجراء كما كان، بلا تسلسل.
+        return out
+    if level == flow.ViewerLevel.requester:
+        out.escalator = out.escalated_at = out.forwarder = out.forwarded_at = None
+        if request.status != CommitteeRequestStatus.returned:
+            out.return_reason = None
+        return out
+    if with_steps:
+        steps = [
+            CommitteeRequestStepOut.model_validate(step)
+            for step in await flow.list_steps(db, request.request_id)
+        ]
+        if level == flow.ViewerLevel.department:
+            for step in steps:
+                if step.action == CommitteeRequestStepAction.escalated:
+                    step.note = None
+        out.steps = steps
+    return out
+
+
 @router.post(
     "",
     response_model=CommitteeFormationRequestOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("committees.request.create"))],
+    dependencies=[Depends(require_permission("committees.request.create", "committees.request.propose"))],
 )
 async def create_committee_request(
     payload: CommitteeFormationRequestCreate,
@@ -96,7 +154,7 @@ async def create_committee_request(
     try:
         request = await committee_service.create_request(
             db,
-            actor_user_id=current_user.user_id,
+            actor=current_user,
             committee_name=payload.committee_name,
             statement=payload.statement,
             duration_type=payload.duration_type,
@@ -105,36 +163,51 @@ async def create_committee_request(
             proposed_member_ids=payload.proposed_member_ids,
             chair_user_id=payload.chair_user_id,
             secretary_user_id=payload.secretary_user_id,
+            dep_id=payload.dep_id,
         )
     except ValueError as exc:
         raise _handle_errors(exc) from exc
-    return CommitteeFormationRequestOut.model_validate(request)
-
-
-def _can_view_all_requests(current_user: CurrentUser) -> bool:
-    """نطاق department/all يعني رؤية كل الطلبات؛ own يعني طلبات actor نفسه فقط."""
-    return current_user.scope_for("committees.request.view") in BROAD_SCOPES
+    return await _request_out(db, current_user, request)
 
 
 @router.get("", response_model=list[CommitteeFormationRequestOut])
 async def list_committee_requests(
     current_user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> list[CommitteeFormationRequestOut]:
-    can_view_all = _can_view_all_requests(current_user)
-    requests = await committee_service.list_requests(
-        db, actor=current_user, can_view_all=can_view_all
-    )
-    return [CommitteeFormationRequestOut.model_validate(r) for r in requests]
+    requests = await committee_service.list_requests(db, actor=current_user)
+    return [await _request_out(db, current_user, r, with_steps=False) for r in requests]
+
+
+@router.get(
+    "/my-departments",
+    response_model=list[RequestDepartmentOut],
+    dependencies=[Depends(require_permission("committees.request.propose"))],
+)
+async def list_my_request_departments(
+    current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> list[RequestDepartmentOut]:
+    """GET الإدارات اللي يقدر المستخدم يرفع طلبه عن طريقها (إدارات دوره الحالي)."""
+    departments = await flow.proposal_departments(db, flow.RequestAccess.of(current_user))
+    return [RequestDepartmentOut.model_validate(d) for d in departments]
 
 
 @router.get(
     "/eligible-members",
-    response_model=list[UserOut],
+    response_model=list[EligibleMemberOut],
     dependencies=[
-        Depends(require_permission("committees.request.create", "committees.request.update"))
+        Depends(
+            require_permission(
+                "committees.request.create",
+                "committees.request.update",
+                "committees.request.propose",
+                "committees.request.department_review",
+            )
+        )
     ],
 )
-async def list_committee_eligible_members(db: AsyncSession = Depends(get_db)) -> list[UserOut]:
+async def list_committee_eligible_members(
+    db: AsyncSession = Depends(get_db),
+) -> list[EligibleMemberOut]:
     """
     مراجعة لاما 2026-08-31: قائمة المستخدمين المؤهلين ليكونوا أعضاء/رئيسًا
     مقترحًا بطلب تشكيل لجنة — عمدًا **بدون** أي تصفية بنطاق users.view
@@ -146,27 +219,32 @@ async def list_committee_eligible_members(db: AsyncSession = Depends(get_db)) ->
     التسجيل عمدًا (تفادي تضارب المسارات).
     """
     users = await user_service.list_users(db)
-    return [UserOut.model_validate(u) for u in users]
+    return [EligibleMemberOut.model_validate(u) for u in users]
 
 
 @router.get("/{request_id}", response_model=CommitteeFormationRequestOut)
 async def get_committee_request(
     request_id: uuid.UUID, current_user: CurrentUser, db: AsyncSession = Depends(get_db)
 ) -> CommitteeFormationRequestOut:
-    can_view_all = _can_view_all_requests(current_user)
     try:
-        request = await committee_service.get_request(
-            db, request_id=request_id, actor=current_user, can_view_all=can_view_all
-        )
+        request = await committee_service.get_request(db, request_id=request_id, actor=current_user)
     except (CommitteeRequestNotFoundError, CommitteeRequestForbiddenError) as exc:
         raise _handle_errors(exc) from exc
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @router.patch(
     "/{request_id}",
     response_model=CommitteeFormationRequestOut,
-    dependencies=[Depends(require_permission("committees.request.update"))],
+    dependencies=[
+        Depends(
+            require_permission(
+                "committees.request.update",
+                "committees.request.propose",
+                "committees.request.department_review",
+            )
+        )
+    ],
 )
 async def update_committee_request(
     request_id: uuid.UUID,
@@ -187,6 +265,7 @@ async def update_committee_request(
             proposed_member_ids=payload.proposed_member_ids,
             chair_user_id=payload.chair_user_id,
             secretary_user_id=payload.secretary_user_id,
+            dep_id=payload.dep_id,
         )
     except (
         CommitteeRequestNotFoundError,
@@ -195,28 +274,31 @@ async def update_committee_request(
         ValueError,
     ) as exc:
         raise _handle_errors(exc) from exc
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @router.post(
     "/{request_id}/submit",
     response_model=CommitteeFormationRequestOut,
-    dependencies=[Depends(require_permission("committees.request.update"))],
+    dependencies=[Depends(require_permission("committees.request.update", "committees.request.propose"))],
 )
 async def submit_committee_request(
     request_id: uuid.UUID,
     current_user: CurrentUser,
+    payload: CommitteeRequestNote | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> CommitteeFormationRequestOut:
-    """RF-COM-300: إرسال الطلب المؤقت للمكتب التنفيذي (draft → submitted)، أو إنشاء اللجنة الدائمة مباشرة (→ approved)."""
+    """RF-COM-300: إرسال الطلب المؤقت للمكتب التنفيذي (draft → submitted)، أو إنشاء اللجنة الدائمة مباشرة
+    (→ approved)، أو — لطلب الإدارة — إرساله لمدير الإدارة (→ department_review)."""
     try:
         request = await committee_service.submit_request(
-            db, actor=current_user, request_id=request_id
+            db, actor=current_user, request_id=request_id, note=payload.note if payload else None
         )
     except (
         CommitteeRequestNotFoundError,
         CommitteeRequestForbiddenError,
         CommitteeRequestInvalidTransitionError,
+        ValueError,
     ) as exc:
         raise _handle_errors(exc) from exc
     if request.status == CommitteeRequestStatus.approved:
@@ -234,7 +316,83 @@ async def submit_committee_request(
                 request, actor_user_id=current_user.user_id
             )
         )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
+
+
+@router.post(
+    "/{request_id}/forward",
+    response_model=CommitteeFormationRequestOut,
+    dependencies=[Depends(require_permission("committees.request.department_review"))],
+)
+async def forward_committee_request(
+    request_id: uuid.UUID,
+    current_user: CurrentUser,
+    payload: CommitteeRequestNote | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> CommitteeFormationRequestOut:
+    """
+    POST الآدمن يوافق على طلب إدارته: المؤقتة تُرسل للمكتب التنفيذي (→ submitted)،
+    والدائمة تُنشأ مباشرة (→ approved). الأخطاء: 403، 404، 409 لو سبقه آدمن آخر.
+    """
+    try:
+        request = await committee_request_review_service.forward_request(
+            db, actor=current_user, request_id=request_id, note=payload.note if payload else None
+        )
+    except (
+        CommitteeRequestNotFoundError,
+        CommitteeRequestForbiddenError,
+        CommitteeRequestInvalidTransitionError,
+    ) as exc:
+        raise _handle_errors(exc) from exc
+    if request.status == CommitteeRequestStatus.approved:
+        run_detached(
+            notification_service.notify_committee_request_approved(
+                request, actor_user_id=current_user.user_id
+            )
+        )
+        run_detached(
+            notification_service.notify_committee_created(
+                request.committee,
+                member_emails=[m.email for m in request.proposed_members if m.email],
+            )
+        )
+    else:
+        run_detached(
+            notification_service.notify_committee_request_submitted(
+                request, actor_user_id=current_user.user_id
+            )
+        )
+    return await _request_out(db, current_user, request)
+
+
+@router.post(
+    "/{request_id}/return-to-requester",
+    response_model=CommitteeFormationRequestOut,
+    dependencies=[Depends(require_permission("committees.request.department_review"))],
+)
+async def return_committee_request_to_requester(
+    request_id: uuid.UUID,
+    payload: CommitteeReturnRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> CommitteeFormationRequestOut:
+    """POST الآدمن يرجع الطلب لمقدّمه بسبب إلزامي (department_review → returned)."""
+    try:
+        request = await committee_request_review_service.return_to_requester(
+            db, actor=current_user, request_id=request_id, return_reason=payload.return_reason
+        )
+    except (
+        CommitteeRequestNotFoundError,
+        CommitteeRequestForbiddenError,
+        CommitteeRequestInvalidTransitionError,
+    ) as exc:
+        raise _handle_errors(exc) from exc
+    run_detached(
+        notification_service.notify_committee_request_returned_to_admin(
+            request, actor_user_id=current_user.user_id
+        )
+    )
+    return await _request_out(db, current_user, request)
 
 
 @router.post(
@@ -267,7 +425,7 @@ async def return_committee_request_to_admin(
             request, actor_user_id=current_user.user_id
         )
     )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @router.post(
@@ -296,7 +454,7 @@ async def return_committee_request_to_office(
             request, actor_user_id=current_user.user_id
         )
     )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @router.post(
@@ -307,12 +465,13 @@ async def return_committee_request_to_office(
 async def escalate_committee_request(
     request_id: uuid.UUID,
     current_user: CurrentUser,
+    payload: CommitteeRequestNote | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> CommitteeFormationRequestOut:
     """RF-COM-400 / Use Case #4: رفع الطلب للرئيس التنفيذي (→ pending_approval)."""
     try:
         request = await committee_service.escalate_request(
-            db, actor=current_user, request_id=request_id
+            db, actor=current_user, request_id=request_id, note=payload.note if payload else None
         )
     except (CommitteeRequestNotFoundError, CommitteeRequestInvalidTransitionError) as exc:
         raise _handle_errors(exc) from exc
@@ -321,7 +480,7 @@ async def escalate_committee_request(
             request, actor_user_id=current_user.user_id
         )
     )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @router.post(
@@ -356,7 +515,7 @@ async def approve_committee_request(
             member_emails=[m.email for m in request.proposed_members if m.email],
         )
     )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 @committees_router.get(
@@ -533,7 +692,7 @@ async def reject_committee_request(
             request, actor_user_id=current_user.user_id
         )
     )
-    return CommitteeFormationRequestOut.model_validate(request)
+    return await _request_out(db, current_user, request)
 
 
 # =====================================================================
