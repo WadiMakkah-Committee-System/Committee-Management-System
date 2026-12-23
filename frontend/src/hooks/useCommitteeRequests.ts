@@ -18,6 +18,15 @@ export function useCommitteeEligibleMembers(options?: { enabled?: boolean }) {
   })
 }
 
+/** إدارات المستخدم لرفع الطلب عن طريق مديرها — تُجلب فقط عند الحاجة لها بالنموذج. */
+export function useMyRequestDepartments(options: { enabled: boolean }) {
+  return useQuery({
+    queryKey: ['committee-requests', 'my-departments'] as const,
+    queryFn: committeeRequestsApi.fetchMyRequestDepartments,
+    enabled: options.enabled,
+  })
+}
+
 export function useCommitteeRequests() {
   return useQuery({
     queryKey: committeeRequestsKeys.all,
@@ -69,8 +78,29 @@ export function useUpdateCommitteeRequest() {
 export function useSubmitCommitteeRequest() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (requestId: string) => committeeRequestsApi.submitCommitteeRequest(requestId),
-    onSuccess: (_data, requestId) => invalidateCommitteeRequestQueries(queryClient, requestId),
+    mutationFn: ({ requestId, note }: { requestId: string; note: string | null }) =>
+      committeeRequestsApi.submitCommitteeRequest(requestId, note),
+    onSuccess: (_data, variables) => invalidateCommitteeRequestQueries(queryClient, variables.requestId),
+  })
+}
+
+/** مدير الإدارة: إرسال للمكتب التنفيذي أو إنشاء اللجنة الدائمة. */
+export function useForwardCommitteeRequest() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ requestId, note }: { requestId: string; note: string | null }) =>
+      committeeRequestsApi.forwardCommitteeRequest(requestId, note),
+    onSuccess: (_data, variables) => invalidateCommitteeRequestQueries(queryClient, variables.requestId),
+  })
+}
+
+/** مدير الإدارة: إرجاع لمقدّم الطلب. */
+export function useReturnCommitteeRequestToRequester() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ requestId, returnReason }: { requestId: string; returnReason: string }) =>
+      committeeRequestsApi.returnCommitteeRequestToRequester(requestId, returnReason),
+    onSuccess: (_data, variables) => invalidateCommitteeRequestQueries(queryClient, variables.requestId),
   })
 }
 
@@ -95,8 +125,9 @@ export function useReturnCommitteeRequestToOffice() {
 export function useEscalateCommitteeRequest() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (requestId: string) => committeeRequestsApi.escalateCommitteeRequest(requestId),
-    onSuccess: (_data, requestId) => invalidateCommitteeRequestQueries(queryClient, requestId),
+    mutationFn: ({ requestId, note }: { requestId: string; note: string | null }) =>
+      committeeRequestsApi.escalateCommitteeRequest(requestId, note),
+    onSuccess: (_data, variables) => invalidateCommitteeRequestQueries(queryClient, variables.requestId),
   })
 }
 

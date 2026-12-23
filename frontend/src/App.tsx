@@ -228,7 +228,14 @@ function App() {
 
             <Route
               element={
-                <ProtectedRoute anyPermission={['committees.request.create', 'committees.request.view']} />
+                <ProtectedRoute
+                  anyPermission={[
+                    'committees.request.create',
+                    'committees.request.view',
+                    'committees.request.propose',
+                    'committees.request.department_review',
+                  ]}
+                />
               }
             >
               <Route path="/committees/requests" element={<CommitteeRequestsPage />} />

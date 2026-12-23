@@ -23,6 +23,7 @@ import {
   ArrowUp,
   ArrowDown,
   Minus,
+  Building2,
   AlertTriangle,
 } from 'lucide-react'
 import { assignedRoles, cn, roleLabel } from '@/lib/utils'
@@ -175,6 +176,7 @@ const COMMITTEE_REQUEST_STATUS_META: Record<
   { label: string; tone: BadgeTone; icon: ReactNode }
 > = {
   draft: { label: 'مسودة', tone: 'neutral', icon: <FileEdit size={13} /> },
+  department_review: { label: 'لدى مدير الإدارة', tone: 'info', icon: <Building2 size={13} /> },
   submitted: { label: 'مُرسَل', tone: 'info', icon: <Send size={13} /> },
   under_review: { label: 'قيد المراجعة', tone: 'info', icon: <Eye size={13} /> },
   returned: { label: 'مُعاد للتعديل', tone: 'warning', icon: <Undo2 size={13} /> },

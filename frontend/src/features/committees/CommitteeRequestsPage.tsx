@@ -35,7 +35,11 @@ export function CommitteeRequestsPage() {
   const [sending, setSending] = useState(false)
 
   // لا يوجد تجاوز تلقائي لـsuper_admin هنا (قرار موثّق 2026-08-27).
-  const canCreate = !!user?.permissions.includes('committees.request.create')
+  const createsDirectly = !!user?.permissions.includes('committees.request.create')
+  // يرفع الطلب لمدير الإدارة أولًا (قرار 2026-12-23) — من يملك الإنشاء المباشر يبقى على مساره.
+  const viaDepartment = !createsDirectly && !!user?.permissions.includes('committees.request.propose')
+  const canCreate = createsDirectly || viaDepartment
+  const reviewsDepartment = !!user?.permissions.includes('committees.request.department_review')
   // committees.view شرط منفصل تمامًا عن committees.request.view
   // (بيانات الإنتاج الفعلية: executive_office_manager/executive_president
   // يملكون request.view لكن ليس view_authorized؛ والعكس صحيح لدور "ادمن")
@@ -75,7 +79,7 @@ export function CommitteeRequestsPage() {
     return {
       total: all.length,
       draftOrReturned: all.filter((r) => r.status === 'draft' || r.status === 'returned').length,
-      inProgress: all.filter((r) => r.status === 'submitted' || r.status === 'under_review' || r.status === 'pending_approval').length,
+      inProgress: all.filter((r) => ['department_review', 'submitted', 'under_review', 'pending_approval'].includes(r.status)).length,
       approved: all.filter((r) => r.status === 'approved').length,
     }
   }, [requests])
@@ -99,15 +103,17 @@ export function CommitteeRequestsPage() {
    * زر الإرسال المنفصل هناك.
    *
    * التأثيرات الجانبية: تنشئ الطلب (createMutation) ثم ترسله فورًا
-   * (submitMutation) — عمليتان متتاليتان عبر mutateAsync؛ عند فشل أي
-   * منهما تُعرض رسالة الخطأ بالنموذج ويبقى مفتوحًا.
+   * (submitMutation). لو فشل الإنشاء تظهر الرسالة بالنموذج، ولو فشل الإرسال
+   * وحده تُفتح المسودة المحفوظة.
    */
-  async function handleCreateAndSend(values: CommitteeRequestFormSubmitValues) {
+  async function handleCreateAndSend(values: CommitteeRequestFormSubmitValues, note: string | null) {
     setFormError(null)
     setSending(true)
+    let createdId: string | null = null
     try {
       const created = await createMutation.mutateAsync(values)
-      const result = await submitMutation.mutateAsync(created.request_id)
+      createdId = created.request_id
+      const result = await submitMutation.mutateAsync({ requestId: created.request_id, note })
       setFormOpen(false)
       // قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة (approved) بلا مكتب ولا اعتماد.
       if (result.status === 'approved') {
@@ -115,10 +121,21 @@ export function CommitteeRequestsPage() {
         navigate(getRequestHref(result))
         return
       }
-      showToast('تم حفظ طلب تشكيل اللجنة وإرساله بنجاح', 'success')
+      showToast(
+        viaDepartment ? 'تم إرسال الطلب إلى مدير الإدارة بنجاح' : 'تم حفظ طلب تشكيل اللجنة وإرساله بنجاح',
+        'success',
+      )
       navigate(`/committees/requests/${created.request_id}`)
     } catch (err) {
-      setFormError(extractErrorMessage(err))
+      if (createdId) {
+        // الطلب انحفظ مسودة وفشل الإرسال فقط: نفتح المسودة بدل إبقاء النموذج،
+        // حتى لا تُنشئ إعادة المحاولة طلبًا مكررًا.
+        setFormOpen(false)
+        showToast(`حُفظ الطلب كمسودة ولم يُرسَل: ${extractErrorMessage(err)}`, 'error')
+        navigate(`/committees/requests/${createdId}`)
+      } else {
+        setFormError(extractErrorMessage(err))
+      }
     } finally {
       setSending(false)
     }
@@ -130,7 +147,9 @@ export function CommitteeRequestsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-[1.6rem] sm:leading-tight">طلبات تشكيل اللجان</h1>
           <p className="mt-1 text-sm text-text-muted">
-            {canCreate ? 'إنشاء ومتابعة طلبات تشكيل اللجان الخاصة بك' : 'متابعة طلبات تشكيل اللجان المُرسَلة'}
+            {reviewsDepartment && createsDirectly
+              ? 'إنشاء طلبات تشكيل اللجان ومراجعة الطلبات الواردة من الإدارة'
+              : canCreate ? 'إنشاء ومتابعة طلبات تشكيل اللجان الخاصة بك' : 'متابعة طلبات تشكيل اللجان المُرسَلة'}
           </p>
         </div>
         {canCreate && (
@@ -281,6 +300,7 @@ export function CommitteeRequestsPage() {
         onClose={() => setFormOpen(false)}
         onSubmit={handleCreate}
         onSubmitAndSend={canCreate ? handleCreateAndSend : undefined}
+        viaDepartment={viaDepartment}
         loading={createMutation.isPending && !sending}
         sendLoading={sending}
         serverError={formError}

@@ -2,14 +2,14 @@ import { useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarRange, CheckCircle2, FileText, Save, Send, Users as UsersIcon } from 'lucide-react'
+import { Building2, CalendarRange, CheckCircle2, FileText, MessageSquareText, Save, Send, Users as UsersIcon } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Input } from '@/components/ui/Input'
 import { DateField } from '@/components/ui/DateField'
 import { Textarea } from '@/components/ui/Textarea'
 import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
-import { useCommitteeEligibleMembers } from '@/hooks/useCommitteeRequests'
+import { useCommitteeEligibleMembers, useMyRequestDepartments } from '@/hooks/useCommitteeRequests'
 import { MemberPicker } from './MemberPicker'
 import { COMMITTEE_DURATION_OPTIONS } from './committeePeriod'
 import type { CommitteeDurationType, CommitteeFormationRequest } from '@/types'
@@ -30,6 +30,9 @@ const schema = z
     chair_user_id: z.string().min(1, 'يجب اختيار رئيس للجنة'),
     // أمين سر اللجنة — اختياري بعكس الرئيس (طلب المدير 2026-11-08).
     secretary_user_id: z.string().optional(),
+    // إدارة الطلب المرفوع عن طريق مدير الإدارة — تُتطلَّب فقط لمن في أكثر من إدارة.
+    dep_id: z.string().optional(),
+    note: z.string().max(1000, 'الملاحظة يجب ألا تتجاوز 1000 حرف').optional(),
   })
   .superRefine((v, ctx) => {
     if (!v.start_date) ctx.addIssue({ code: 'custom', message: 'تاريخ البداية مطلوب', path: ['start_date'] })
@@ -91,6 +94,7 @@ export interface CommitteeRequestFormSubmitValues {
   proposed_member_ids: string[]
   chair_user_id: string
   secretary_user_id: string | null
+  dep_id?: string
 }
 
 interface CommitteeRequestFormModalProps {
@@ -103,7 +107,9 @@ interface CommitteeRequestFormModalProps {
    * (صاحب الطلب بحالة draft/returned) — إن لم تُمرَّر، لا يظهر زر
    * "حفظ وإرسال" إطلاقًا (المسار القديم "حفظ فقط" يبقى يعمل كما هو).
    */
-  onSubmitAndSend?: (values: CommitteeRequestFormSubmitValues) => void
+  onSubmitAndSend?: (values: CommitteeRequestFormSubmitValues, note: string | null) => void
+  /** الطلب يُرفع لمدير الإدارة أولًا (وليس مباشرة للمكتب التنفيذي). */
+  viaDepartment?: boolean
   loading?: boolean
   /** حالة التحميل الخاصة بزر "حفظ وإرسال" فقط — منفصلة عن loading الخاص بالحفظ العادي. */
   sendLoading?: boolean
@@ -123,6 +129,7 @@ export function CommitteeRequestFormModal({
   request,
   onSubmit,
   onSubmitAndSend,
+  viaDepartment = false,
   loading,
   sendLoading,
   serverError,
@@ -138,8 +145,15 @@ export function CommitteeRequestFormModal({
     reset,
     control,
     watch,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
+
+  // الإدارة تُختار في الطلب الجديد أو المسودة فقط (الباك-إند يثبّتها بعد الإرسال).
+  const canChooseDepartment = viaDepartment && (!request || request.status === 'draft')
+  const { data: departments } = useMyRequestDepartments({ enabled: open && canChooseDepartment })
+  const mustChooseDepartment = canChooseDepartment && (departments?.length ?? 0) > 1
+  const noDepartment = canChooseDepartment && departments?.length === 0
 
   // حقلا التاريخ يظهران فقط للجنة المؤقتة.
   const durationType = watch('duration_type')
@@ -156,18 +170,33 @@ export function CommitteeRequestFormModal({
       proposed_member_ids: values.proposed_member_ids,
       chair_user_id: values.chair_user_id,
       secretary_user_id: values.secretary_user_id || null,
+      ...(mustChooseDepartment ? { dep_id: values.dep_id } : {}),
     }
+  }
+
+  /** يتأكد من اختيار الإدارة لمن في أكثر من إدارة، ثم ينفّذ الإجراء. */
+  function withDepartment(action: (values: FormValues) => void) {
+    return handleSubmit((values) => {
+      if (mustChooseDepartment && !values.dep_id) {
+        setError('dep_id', { message: 'يجب اختيار الإدارة' }, { shouldFocus: true })
+        return
+      }
+      action(values)
+    })
   }
 
   // قرار لاما 2026-12-03: الدائمة تُنشأ مباشرة بزر "إنشاء اللجنة" (بلا مكتب
   // ولا رئيس تنفيذي)، والمؤقتة تُرسل للمكتب بزر "حفظ وإرسال".
-  const isPermanent = durationType === 'permanent'
+  // الطلب المرفوع عن طريق مدير الإدارة يُرسل له مهما كان نوع اللجنة.
+  const createsDirectly = durationType === 'permanent' && !viaDepartment
   // بعد الإرسال (مراجعة المكتب) النوع مقفول — الباك-إند يرفض تغييره أيضًا.
-  const durationLocked = !!request && !['draft', 'returned'].includes(request.status)
+  const durationLocked = !!request && !['draft', 'returned', 'department_review'].includes(request.status)
 
-  const submitDraft = handleSubmit((values) => onSubmit(toSubmitValues(values)))
+  const submitDraft = withDepartment((values) => onSubmit(toSubmitValues(values)))
   const submitAndSend = onSubmitAndSend
-    ? handleSubmit((values) => onSubmitAndSend(toSubmitValues(values)))
+    ? withDepartment((values) =>
+        onSubmitAndSend(toSubmitValues(values), createsDirectly ? null : values.note?.trim() || null),
+      )
     : undefined
 
   useEffect(() => {
@@ -182,6 +211,8 @@ export function CommitteeRequestFormModal({
         proposed_member_ids: request?.proposed_members.map((m) => m.user_id) ?? [],
         chair_user_id: request?.chair_user_id ?? '',
         secretary_user_id: request?.secretary_user_id ?? '',
+        dep_id: request?.department?.dep_id ?? '',
+        note: '',
       })
     }
   }, [open, request, reset])
@@ -217,16 +248,40 @@ export function CommitteeRequestFormModal({
               type="button"
               onClick={submitAndSend}
               loading={sendLoading}
-              disabled={loading}
-              icon={isPermanent ? <CheckCircle2 size={16} /> : <Send size={16} />}
+              disabled={loading || noDepartment}
+              icon={createsDirectly ? <CheckCircle2 size={16} /> : <Send size={16} />}
             >
-              {isPermanent ? 'إنشاء اللجنة' : 'حفظ وإرسال'}
+              {createsDirectly ? 'إنشاء اللجنة' : viaDepartment ? 'إرسال إلى مدير الإدارة' : 'حفظ وإرسال'}
             </Button>
           )}
         </>
       }
     >
       <form id="committee-request-form" className="flex flex-col gap-6">
+        {canChooseDepartment && (
+          <FormSection icon={<Building2 size={13} />} title="الإدارة" required={mustChooseDepartment}>
+            {mustChooseDepartment ? (
+              <Select
+                label="يُرفع الطلب عن طريق مدير إدارة"
+                required
+                placeholder="اختر الإدارة"
+                options={(departments ?? []).map((d) => ({ value: d.dep_id, label: d.name }))}
+                error={errors.dep_id?.message}
+                {...register('dep_id')}
+              />
+            ) : noDepartment ? (
+              <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">
+                لا يمكن رفع الطلب لأن حسابك غير مرتبط بإدارة. يُرجى التواصل مع مسؤول النظام.
+              </p>
+            ) : (
+              <p className="text-sm text-text-secondary">
+                يُرسل الطلب إلى مدير الإدارة:{' '}
+                <span className="font-semibold text-text-primary">{departments?.[0]?.name ?? '…'}</span>
+              </p>
+            )}
+          </FormSection>
+        )}
+
         <FormSection icon={<FileText size={13} />} title="بيانات اللجنة">
           <Input
             label="اسم اللجنة"
@@ -255,13 +310,16 @@ export function CommitteeRequestFormModal({
           />
           {durationType === 'permanent' && (
             <p className="text-xs text-text-muted">
-              اللجنة الدائمة تُنشأ مباشرة عند الضغط على "إنشاء اللجنة" بدون المرور على المكتب التنفيذي أو
-              الرئيس التنفيذي، ويمكن تمديد مدتها وتعديل أعضائها من داخل اللجنة.
+              {viaDepartment
+                ? 'اللجنة الدائمة تُنشأ مباشرة بعد موافقة مدير الإدارة، بدون المرور على المكتب التنفيذي أو الرئيس التنفيذي.'
+                : 'اللجنة الدائمة تُنشأ مباشرة عند الضغط على "إنشاء اللجنة" بدون المرور على المكتب التنفيذي أو الرئيس التنفيذي، ويمكن تمديد مدتها وتعديل أعضائها من داخل اللجنة.'}
             </p>
           )}
           {durationType === 'temporary' && (
             <p className="text-xs text-text-muted">
-              اللجنة المؤقتة تُرسل للمكتب التنفيذي ثم الرئيس التنفيذي للاعتماد، وتنتهي بنهاية مدتها بدون تمديد.
+              {viaDepartment
+                ? 'اللجنة المؤقتة تُرسل لمدير الإدارة، ثم المكتب التنفيذي، ثم الرئيس التنفيذي للاعتماد، وتنتهي بنهاية مدتها بدون تمديد.'
+                : 'اللجنة المؤقتة تُرسل للمكتب التنفيذي ثم الرئيس التنفيذي للاعتماد، وتنتهي بنهاية مدتها بدون تمديد.'}
             </p>
           )}
           {!!durationType && (
@@ -328,6 +386,20 @@ export function CommitteeRequestFormModal({
             )}
           />
         </FormSection>
+
+        {submitAndSend && !!durationType && !createsDirectly && (
+          <FormSection icon={<MessageSquareText size={13} />} title="ملاحظة الإرسال">
+            <Textarea
+              label={viaDepartment ? 'ملاحظة لمدير الإدارة (اختيارية)' : 'ملاحظة للمكتب التنفيذي (اختيارية)'}
+              placeholder="مثال: يُرجى قبول طلب تشكيل اللجنة"
+              hint="تُرسل مع الطلب عند الضغط على زر الإرسال، ولا تُحفظ مع المسودة."
+              rows={2}
+              maxLength={1000}
+              error={errors.note?.message}
+              {...register('note')}
+            />
+          </FormSection>
+        )}
 
         {serverError && (
           <p className="rounded-sm border border-danger-border/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger">

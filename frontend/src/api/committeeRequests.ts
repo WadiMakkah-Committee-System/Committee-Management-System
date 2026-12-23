@@ -3,6 +3,7 @@ import type {
   CommitteeFormationRequest,
   CommitteeFormationRequestCreatePayload,
   CommitteeFormationRequestUpdatePayload,
+  RequestDepartment,
   User,
 } from '@/types'
 
@@ -45,10 +46,47 @@ export async function updateCommitteeRequest(
   return data
 }
 
-/** RF-COM-300: إرسال الطلب من الادمن للمكتب التنفيذي (draft/returned → submitted). */
-export async function submitCommitteeRequest(requestId: string): Promise<CommitteeFormationRequest> {
+/** الإدارات التي يمكن للمستخدم رفع طلبه عن طريق مديرها (إدارات دوره الحالي). */
+export async function fetchMyRequestDepartments(): Promise<RequestDepartment[]> {
+  const { data } = await apiClient.get<RequestDepartment[]>('/committee-requests/my-departments')
+  return data
+}
+
+/**
+ * RF-COM-300: إرسال الطلب للمرحلة التالية: للمكتب التنفيذي، أو لمدير الإدارة إذا
+ * كان مرفوعًا عن طريقه (الوجهة يحددها الباك-إند). note ملاحظة اختيارية.
+ */
+export async function submitCommitteeRequest(
+  requestId: string,
+  note: string | null,
+): Promise<CommitteeFormationRequest> {
   const { data } = await apiClient.post<CommitteeFormationRequest>(
     `/committee-requests/${requestId}/submit`,
+    { note },
+  )
+  return data
+}
+
+/** مدير الإدارة يوافق: يرسل المؤقتة للمكتب التنفيذي، أو تُنشأ الدائمة مباشرة. */
+export async function forwardCommitteeRequest(
+  requestId: string,
+  note: string | null,
+): Promise<CommitteeFormationRequest> {
+  const { data } = await apiClient.post<CommitteeFormationRequest>(
+    `/committee-requests/${requestId}/forward`,
+    { note },
+  )
+  return data
+}
+
+/** مدير الإدارة يعيد الطلب لمقدّمه مع سبب إلزامي (department_review → returned). */
+export async function returnCommitteeRequestToRequester(
+  requestId: string,
+  returnReason: string,
+): Promise<CommitteeFormationRequest> {
+  const { data } = await apiClient.post<CommitteeFormationRequest>(
+    `/committee-requests/${requestId}/return-to-requester`,
+    { return_reason: returnReason },
   )
   return data
 }
@@ -84,9 +122,13 @@ export async function returnCommitteeRequestToOffice(
 }
 
 /** RF-COM-400: المكتب التنفيذي يرفع الطلب للرئيس التنفيذي (submitted/under_review → pending_approval). */
-export async function escalateCommitteeRequest(requestId: string): Promise<CommitteeFormationRequest> {
+export async function escalateCommitteeRequest(
+  requestId: string,
+  note: string | null,
+): Promise<CommitteeFormationRequest> {
   const { data } = await apiClient.post<CommitteeFormationRequest>(
     `/committee-requests/${requestId}/escalate`,
+    { note },
   )
   return data
 }

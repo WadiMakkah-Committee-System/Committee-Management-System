@@ -21,9 +21,11 @@ import {
   useApproveCommitteeRequest,
   useCommitteeRequestDetail,
   useEscalateCommitteeRequest,
+  useForwardCommitteeRequest,
   useRejectCommitteeRequest,
   useReturnCommitteeRequestToAdmin,
   useReturnCommitteeRequestToOffice,
+  useReturnCommitteeRequestToRequester,
   useSubmitCommitteeRequest,
   useUpdateCommitteeRequest,
 } from '@/hooks/useCommitteeRequests'
@@ -35,10 +37,12 @@ import { Skeleton, TableSkeleton } from '@/components/ui/Skeleton'
 import { Avatar } from '@/components/ui/Avatar'
 import { CommitteeRequestStatusBadge } from '@/components/ui/StatusBadge'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { NoteConfirmDialog } from '@/components/ui/NoteConfirmDialog'
 import { ReasonConfirmDialog } from '@/components/ui/ReasonConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { CommitteeRequestFormModal, type CommitteeRequestFormSubmitValues } from './CommitteeRequestFormModal'
 import { RequestPipeline } from './RequestPipeline'
+import { RequestStepsTimeline } from './RequestStepsTimeline'
 import type { CommitteeFormationRequest } from '@/types'
 import { cn, extractErrorMessage, formatDateTime, scopeFor } from '@/lib/utils'
 import { formatCommitteePeriod } from '@/features/committees/committeePeriod'
@@ -104,6 +108,8 @@ export function CommitteeRequestDetailPage() {
   const updateMutation = useUpdateCommitteeRequest()
   const submitMutation = useSubmitCommitteeRequest()
   const returnToAdminMutation = useReturnCommitteeRequestToAdmin()
+  const forwardMutation = useForwardCommitteeRequest()
+  const returnToRequesterMutation = useReturnCommitteeRequestToRequester()
   const escalateMutation = useEscalateCommitteeRequest()
   const returnToOfficeMutation = useReturnCommitteeRequestToOffice()
   const approveMutation = useApproveCommitteeRequest()
@@ -117,6 +123,10 @@ export function CommitteeRequestDetailPage() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [returnToAdminOpen, setReturnToAdminOpen] = useState(false)
   const [returnToAdminError, setReturnToAdminError] = useState<string | null>(null)
+  const [forwardOpen, setForwardOpen] = useState(false)
+  const [forwardError, setForwardError] = useState<string | null>(null)
+  const [returnToRequesterOpen, setReturnToRequesterOpen] = useState(false)
+  const [returnToRequesterError, setReturnToRequesterError] = useState<string | null>(null)
   const [escalateConfirmOpen, setEscalateConfirmOpen] = useState(false)
   const [escalateError, setEscalateError] = useState<string | null>(null)
   const [returnToOfficeOpen, setReturnToOfficeOpen] = useState(false)
@@ -164,8 +174,11 @@ export function CommitteeRequestDetailPage() {
   // مسار الإنشاء المباشر بالعرض: دائمة لم تُرسل بعد، أو أُنشئت بدون رفع للمكتب
   // (الطلبات الدائمة القديمة اللي مرت بالاعتماد تبقى بمسارها الكامل).
   const isDirectCreate =
+    !request.department &&
     isPermanent &&
     (request.status === 'draft' || request.status === 'returned' || (request.status === 'approved' && !request.escalated_at))
+  // طلب مرفوع عن طريق مدير الإدارة (قرار 2026-12-23) — راجعي committee_request_flow.py.
+  const viaDepartment = !!request.department
   const isPendingApproval = request.status === 'pending_approval'
 
   // ملاحظة: isSuperAdmin هنا يبقى فقط كتجاوز *ملكية* (يقدر super_admin يتصرف
@@ -180,8 +193,15 @@ export function CommitteeRequestDetailPage() {
   // الصلاحية الآن؛ الفرق الفعلي بين "أنا صاحب الطلب" و"أنا المكتب
   // التنفيذي" يبقى isDraftLike/isPendingOfficeStage (حالة الطلب)، تمامًا
   // كما يفرضه الباك-إند فعليًا (وليس الفرونت مصدر الحقيقة أبدًا).
-  const canEditAsOwner =
-    isDraftLike && (isOwner || isSuperAdmin) && permissions.includes('committees.request.update')
+  // الطلب المباشر لا يُعدَّل بدور "الرفع لمدير الإدارة" فقط (can_work_as_owner بالباك-إند).
+  const proposerOnly =
+    permissions.includes('committees.request.propose') && !permissions.includes('committees.request.create')
+  const canWorkAsOwner = viaDepartment
+    ? permissions.includes('committees.request.propose') || permissions.includes('committees.request.update')
+    : permissions.includes('committees.request.update') && !proposerOnly
+  const canEditAsOwner = isDraftLike && (isOwner || isSuperAdmin) && canWorkAsOwner
+  // إجراءات مدير الإدارة: الطلب لديه الآن، والباك-إند أكد أنه مدير هذه الإدارة.
+  const canReviewDepartment = request.status === 'department_review' && request.can_department_review
 
   // مراجعة لاما 2026-08-31 (بلاغ خطأ): "تعديل الطلب بعد إرساله" و"إرجاعه
   // لمقدّمه" فعلًا مراجع (Executive Office) حصرًا — يطابقان تمامًا فحص
@@ -198,7 +218,7 @@ export function CommitteeRequestDetailPage() {
     requestUpdateScope === 'department_tree' ||
     requestUpdateScope === 'all'
   const canEditAsOffice = isPendingOfficeStage && hasOfficeReviewScope
-  const canEdit = canEditAsOwner || canEditAsOffice
+  const canEdit = canEditAsOwner || canEditAsOffice || canReviewDepartment
   const canSubmit = canEditAsOwner
 
   // Phase 4 — إجراءات المكتب التنفيذي (submitted/under_review فقط):
@@ -233,13 +253,13 @@ export function CommitteeRequestDetailPage() {
    * (submitMutation) — عمليتان متتاليتان عبر mutateAsync؛ عند فشل أي
    * منهما تُعرض رسالة الخطأ بالنموذج ويبقى مفتوحًا.
    */
-  async function handleEditAndSend(values: CommitteeRequestFormSubmitValues) {
+  async function handleEditAndSend(values: CommitteeRequestFormSubmitValues, note: string | null) {
     if (!requestId) return
     setFormError(null)
     setSending(true)
     try {
       await updateMutation.mutateAsync({ requestId, payload: values })
-      const result = await submitMutation.mutateAsync(requestId)
+      const result = await submitMutation.mutateAsync({ requestId, note })
       setFormOpen(false)
       afterSubmit(result)
     } catch (err) {
@@ -263,19 +283,53 @@ export function CommitteeRequestDetailPage() {
       }
       return
     }
-    showToast('تم إرسال الطلب إلى المكتب التنفيذي بنجاح', 'success')
+    showToast(
+      result.status === 'department_review'
+        ? 'تم إرسال الطلب إلى مدير الإدارة بنجاح'
+        : 'تم إرسال الطلب إلى المكتب التنفيذي بنجاح',
+      'success',
+    )
   }
 
-  function handleSubmit() {
+  function handleSubmit(note: string | null) {
     if (!requestId) return
     setSubmitError(null)
-    submitMutation.mutate(requestId, {
+    submitMutation.mutate({ requestId, note }, {
       onSuccess: (result) => {
         setSubmitConfirmOpen(false)
         afterSubmit(result)
       },
       onError: (err) => setSubmitError(extractErrorMessage(err)),
     })
+  }
+
+  /** مدير الإدارة يوافق: إرسال للمكتب التنفيذي، أو إنشاء اللجنة الدائمة. */
+  function handleForward(note: string | null) {
+    if (!requestId) return
+    setForwardError(null)
+    forwardMutation.mutate({ requestId, note }, {
+      onSuccess: (result) => {
+        setForwardOpen(false)
+        afterSubmit(result)
+      },
+      onError: (err) => setForwardError(extractErrorMessage(err)),
+    })
+  }
+
+  /** مدير الإدارة يعيد الطلب لمقدّمه بسبب إلزامي. */
+  function handleReturnToRequester(reason: string) {
+    if (!requestId) return
+    setReturnToRequesterError(null)
+    returnToRequesterMutation.mutate(
+      { requestId, returnReason: reason },
+      {
+        onSuccess: () => {
+          setReturnToRequesterOpen(false)
+          showToast('تم إرجاع الطلب لمقدّمه للتعديل', 'success')
+        },
+        onError: (err) => setReturnToRequesterError(extractErrorMessage(err)),
+      },
+    )
   }
 
   function handleReturnToAdmin(reason: string) {
@@ -286,17 +340,20 @@ export function CommitteeRequestDetailPage() {
       {
         onSuccess: () => {
           setReturnToAdminOpen(false)
-          showToast('تم إرجاع الطلب لمقدّمه للتعديل', 'success')
+          showToast(
+            viaDepartment ? 'تم إرجاع الطلب لمدير الإدارة' : 'تم إرجاع الطلب لمقدّمه للتعديل',
+            'success',
+          )
         },
         onError: (err) => setReturnToAdminError(extractErrorMessage(err)),
       },
     )
   }
 
-  function handleEscalate() {
+  function handleEscalate(note: string | null) {
     if (!requestId) return
     setEscalateError(null)
-    escalateMutation.mutate(requestId, {
+    escalateMutation.mutate({ requestId, note }, {
       onSuccess: () => {
         setEscalateConfirmOpen(false)
         showToast('تم رفع الطلب للرئيس التنفيذي للاعتماد', 'success')
@@ -365,6 +422,7 @@ export function CommitteeRequestDetailPage() {
             </div>
             <p className="mt-1 text-sm text-text-muted">
               مقدّم الطلب: {request.requester.first_name} {request.requester.last_name}
+              {request.department && ` — ${request.department.name}`}
             </p>
             {/* طلب لاما 2026-11-01: المكتب التنفيذي فيه أكثر من شخص — يظهر مَن رفع
                 الطلب للرئيس التنفيذي ومتى (فقط بعد الرفع، لا لو أُرجع للمكتب أو لمقدّمه). */}
@@ -397,11 +455,37 @@ export function CommitteeRequestDetailPage() {
           )}
           {canSubmit && (
             <Button
-              icon={isPermanent ? <CheckCircle2 size={16} /> : <Send size={16} />}
-              onClick={() => setSubmitConfirmOpen(true)}
+              icon={isDirectCreate ? <CheckCircle2 size={16} /> : <Send size={16} />}
+              onClick={() => {
+                setSubmitError(null)
+                setSubmitConfirmOpen(true)
+              }}
             >
-              {isPermanent ? 'إنشاء اللجنة' : 'إرسال الطلب'}
+              {isDirectCreate ? 'إنشاء اللجنة' : viaDepartment ? 'إرسال إلى مدير الإدارة' : 'إرسال الطلب'}
             </Button>
+          )}
+          {canReviewDepartment && (
+            <>
+              <Button
+                variant="secondary"
+                icon={<Undo2 size={16} />}
+                onClick={() => {
+                  setReturnToRequesterError(null)
+                  setReturnToRequesterOpen(true)
+                }}
+              >
+                إرجاع لمقدّم الطلب
+              </Button>
+              <Button
+                icon={isPermanent ? <CheckCircle2 size={16} /> : <Send size={16} />}
+                onClick={() => {
+                  setForwardError(null)
+                  setForwardOpen(true)
+                }}
+              >
+                {isPermanent ? 'الموافقة وإنشاء اللجنة' : 'إرسال للمكتب التنفيذي'}
+              </Button>
+            </>
           )}
           {canReturnToAdmin && (
             <Button
@@ -412,7 +496,7 @@ export function CommitteeRequestDetailPage() {
                 setReturnToAdminOpen(true)
               }}
             >
-              إرجاع لمقدّم الطلب
+              {viaDepartment ? 'إرجاع لمدير الإدارة' : 'إرجاع لمقدّم الطلب'}
             </Button>
           )}
           {canEscalate && (
@@ -450,13 +534,21 @@ export function CommitteeRequestDetailPage() {
         </div>
       </div>
 
-      <RequestPipeline status={request.status} returnReason={request.return_reason} directCreate={isDirectCreate} />
+      <RequestPipeline status={request.status} returnReason={request.return_reason} directCreate={isDirectCreate} viaDepartment={viaDepartment} isPermanent={isPermanent} />
 
       {request.status === 'returned' && request.return_reason && (
         <StatusBanner
           tone="warning"
           icon={<Undo2 size={18} />}
           title="أُعيد هذا الطلب للتعديل"
+          description={request.return_reason}
+        />
+      )}
+      {request.status === 'department_review' && request.return_reason && (
+        <StatusBanner
+          tone="warning"
+          icon={<Undo2 size={18} />}
+          title="أعاد المكتب التنفيذي هذا الطلب إلى مدير الإدارة"
           description={request.return_reason}
         />
       )}
@@ -540,6 +632,8 @@ export function CommitteeRequestDetailPage() {
         ))}
       </div>
 
+      {!!request.steps?.length && <RequestStepsTimeline steps={request.steps} />}
+
       {request.statement && (
         <Card>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
@@ -618,33 +712,71 @@ export function CommitteeRequestDetailPage() {
         request={request}
         onSubmit={handleEdit}
         onSubmitAndSend={canSubmit ? handleEditAndSend : undefined}
+        viaDepartment={viaDepartment}
         loading={updateMutation.isPending && !sending}
         sendLoading={sending}
         serverError={formError}
       />
 
-      <ConfirmDialog
+      <NoteConfirmDialog
         open={submitConfirmOpen}
         onClose={() => setSubmitConfirmOpen(false)}
         onConfirm={handleSubmit}
-        title={isPermanent ? 'إنشاء اللجنة الدائمة' : 'إرسال طلب تشكيل اللجنة'}
+        title={isDirectCreate ? 'إنشاء اللجنة الدائمة' : 'إرسال طلب تشكيل اللجنة'}
         description={
-          isPermanent
+          isDirectCreate
             ? 'اللجنة الدائمة تُنشأ مباشرة بدون المرور على المكتب التنفيذي أو الرئيس التنفيذي، ويُبلَّغ أعضاؤها. هل تريد المتابعة؟'
-            : 'بعد الإرسال، لن يمكن تعديل الطلب مباشرة إلا إذا أعاده المكتب التنفيذي مع سبب. هل تريد المتابعة؟'
+            : viaDepartment
+              ? 'سيُرسل الطلب إلى مدير الإدارة لمراجعته، ولن يمكن تعديله بعدها إلا إذا أعاده إليك. هل تريد المتابعة؟'
+              : 'بعد الإرسال، لن يمكن تعديل الطلب مباشرة إلا إذا أعاده المكتب التنفيذي مع سبب. هل تريد المتابعة؟'
         }
-        confirmLabel={isPermanent ? 'إنشاء اللجنة' : 'إرسال الطلب'}
-        variant="primary"
+        noteLabel={
+          isDirectCreate ? undefined : viaDepartment ? 'ملاحظة لمدير الإدارة' : 'ملاحظة للمكتب التنفيذي'
+        }
+        confirmLabel={isDirectCreate ? 'إنشاء اللجنة' : 'إرسال الطلب'}
         loading={submitMutation.isPending}
         errorMessage={submitError}
+      />
+
+      <NoteConfirmDialog
+        open={forwardOpen}
+        onClose={() => setForwardOpen(false)}
+        onConfirm={handleForward}
+        title={isPermanent ? 'الموافقة وإنشاء اللجنة الدائمة' : 'إرسال الطلب للمكتب التنفيذي'}
+        description={
+          isPermanent
+            ? 'ستُنشأ اللجنة الدائمة مباشرة بالأعضاء المقترحين، ويُبلَّغ أعضاؤها. هل تريد المتابعة؟'
+            : 'سيُرسل الطلب إلى المكتب التنفيذي، ولن يمكن تعديله بعدها إلا إذا أعاده إليك. هل تريد المتابعة؟'
+        }
+        noteLabel={isPermanent ? 'ملاحظة' : 'ملاحظة للمكتب التنفيذي'}
+        confirmLabel={isPermanent ? 'إنشاء اللجنة' : 'إرسال الطلب'}
+        loading={forwardMutation.isPending}
+        errorMessage={forwardError}
+      />
+
+      <ReasonConfirmDialog
+        open={returnToRequesterOpen}
+        onClose={() => setReturnToRequesterOpen(false)}
+        onConfirm={handleReturnToRequester}
+        title="إرجاع الطلب لمقدّمه"
+        description="سيُعاد الطلب إلى مقدّمه لتعديله وإعادة إرساله إليك — يُرجى ذكر سبب الإرجاع."
+        reasonLabel="سبب الإرجاع"
+        confirmLabel="إرجاع الطلب"
+        variant="danger"
+        loading={returnToRequesterMutation.isPending}
+        errorMessage={returnToRequesterError}
       />
 
       <ReasonConfirmDialog
         open={returnToAdminOpen}
         onClose={() => setReturnToAdminOpen(false)}
         onConfirm={handleReturnToAdmin}
-        title="إرجاع الطلب لمقدّمه"
-        description="سيُعاد الطلب إلى مقدّمه لتعديله وإعادة إرساله — يُرجى ذكر سبب الإرجاع."
+        title={viaDepartment ? 'إرجاع الطلب لمدير الإدارة' : 'إرجاع الطلب لمقدّمه'}
+        description={
+          viaDepartment
+            ? 'سيُعاد الطلب إلى مدير الإدارة لتعديله أو إعادته لمقدّمه — يُرجى ذكر سبب الإرجاع.'
+            : 'سيُعاد الطلب إلى مقدّمه لتعديله وإعادة إرساله — يُرجى ذكر سبب الإرجاع.'
+        }
         reasonLabel="سبب الإرجاع"
         confirmLabel="إرجاع الطلب"
         variant="danger"
@@ -652,14 +784,14 @@ export function CommitteeRequestDetailPage() {
         errorMessage={returnToAdminError}
       />
 
-      <ConfirmDialog
+      <NoteConfirmDialog
         open={escalateConfirmOpen}
         onClose={() => setEscalateConfirmOpen(false)}
         onConfirm={handleEscalate}
         title="رفع الطلب للرئيس التنفيذي"
         description="سيُرفَع الطلب للرئيس التنفيذي لاتخاذ قرار الاعتماد النهائي، ولن يمكن تعديله بعدها إلا إذا أرجعه لكم. هل تريد المتابعة؟"
+        noteLabel="ملاحظة للرئيس التنفيذي"
         confirmLabel="رفع الطلب"
-        variant="primary"
         loading={escalateMutation.isPending}
         errorMessage={escalateError}
       />

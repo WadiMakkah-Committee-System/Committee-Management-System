@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import { motion } from 'framer-motion'
 import {
   Briefcase,
+  Building2,
   CheckCircle2,
   Crown,
   Flag,
@@ -232,17 +233,67 @@ function buildDirectCreateSteps(status: CommitteeRequestStatus): PipelineStep[] 
   return [{ ...create, tone: 'current', note: 'لم تُنشأ بعد — لجنة دائمة بلا اعتماد' }, formed]
 }
 
+/**
+ * الهدف: مسار الطلب المرفوع عن طريق مدير الإدارة (قرار 2026-12-23): مرحلة
+ * "مراجعة مدير الإدارة" بين الإرسال وبقية المسار.
+ * المدخلات: status، وreturnReason (يصل لمن يحق له فقط)، وisPermanent (الدائمة
+ * تُنشأ بموافقة مدير الإدارة بلا مكتب ولا رئيس تنفيذي).
+ * المخرجات: خطوات العرض.
+ */
+function buildDepartmentSteps(
+  status: CommitteeRequestStatus,
+  returnReason: string | null,
+  isPermanent: boolean,
+): PipelineStep[] {
+  const department: PipelineStep = {
+    key: 'department',
+    label: 'مراجعة مدير الإدارة',
+    party: 'مدير الإدارة',
+    icon: Building2,
+    tone: 'upcoming',
+  }
+  // بقية المراحل كما هي بالمسار المباشر؛ "لدى مدير الإدارة" = أُرسل ولم يصل للمكتب.
+  const base = buildSteps(status === 'department_review' ? 'draft' : status, returnReason)
+  let [submission] = base
+  if (status === 'department_review') {
+    submission = { ...submission, tone: 'complete', note: undefined }
+    department.tone = returnReason ? 'warning' : 'current'
+    department.note = returnReason ? 'أعاده المكتب التنفيذي' : undefined
+  } else if (status === 'returned') {
+    submission = { ...submission, note: 'أعاده مدير الإدارة للتعديل' }
+  } else if (status !== 'draft') {
+    department.tone = 'complete'
+  }
+  if (isPermanent) {
+    const formed: PipelineStep =
+      status === 'approved'
+        ? { key: 'decision', label: 'تم تشكيل اللجنة', party: '', icon: CheckCircle2, tone: 'success' }
+        : { key: 'decision', label: 'تشكيل اللجنة', party: '', icon: Flag, tone: 'upcoming' }
+    return [submission, department, formed]
+  }
+  return [submission, department, ...base.slice(1)]
+}
+
 export function RequestPipeline({
   status,
   returnReason,
   directCreate = false,
+  viaDepartment = false,
+  isPermanent = false,
 }: {
   status: CommitteeRequestStatus
   returnReason: string | null
   /** true للجنة الدائمة المُنشأة مباشرة (راجعي buildDirectCreateSteps). */
   directCreate?: boolean
+  /** true لطلب مرفوع عن طريق مدير الإدارة (راجعي buildDepartmentSteps). */
+  viaDepartment?: boolean
+  isPermanent?: boolean
 }) {
-  const steps = directCreate ? buildDirectCreateSteps(status) : buildSteps(status, returnReason)
+  const steps = viaDepartment
+    ? buildDepartmentSteps(status, returnReason, isPermanent)
+    : directCreate
+      ? buildDirectCreateSteps(status)
+      : buildSteps(status, returnReason)
 
   return (
     <div className="rounded-md border border-border-default bg-bg-surface p-4 sm:p-5">

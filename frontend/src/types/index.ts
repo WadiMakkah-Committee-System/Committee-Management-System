@@ -370,6 +370,8 @@ export interface ApiErrorShape {
  */
 export type CommitteeRequestStatus =
   | 'draft'
+  /** لدى مدير الإدارة — لطلبات المستخدمين فقط (migration 0056). */
+  | 'department_review'
   | 'submitted'
   | 'under_review'
   | 'returned'
@@ -403,6 +405,32 @@ export interface ProposedMember extends CommitteeMemberUser {
  */
 export type CommitteeDurationType = 'temporary' | 'permanent'
 
+/** إدارة طلب التشكيل (RequestDepartmentOut بالباك-إند). */
+export interface RequestDepartment {
+  dep_id: string
+  name: string
+}
+
+/** خطوة في تسلسل الطلب — تطابق CommitteeRequestStepOut بالباك-إند (migration 0057). */
+export interface CommitteeRequestStep {
+  step_id: string
+  action:
+    | 'sent_to_department'
+    | 'sent_to_office'
+    | 'returned_to_requester'
+    | 'returned_to_department'
+    | 'escalated'
+    | 'returned_to_office'
+    | 'approved'
+    | 'rejected'
+  actor: CommitteeMemberUser
+  /** صفة الفاعل وقت الخطوة. */
+  actor_role_name: string | null
+  /** ملاحظة الإرسال (اختيارية) أو سبب الإرجاع/الرفض. */
+  note: string | null
+  created_at: string
+}
+
 export interface CommitteeFormationRequest {
   request_id: string
   committee_name: string
@@ -425,6 +453,15 @@ export interface CommitteeFormationRequest {
   /** آخر من رفع الطلب للرئيس التنفيذي من المكتب التنفيذي — null لو لم يُرفع بعد (2026-11-01). */
   escalator: CommitteeMemberUser | null
   escalated_at: string | null
+  /** إدارة الطلب المرفوع عن طريق مدير الإدارة — null لطلب أنشأه الآدمن مباشرة. */
+  department: RequestDepartment | null
+  /** مدير الإدارة الذي أرسل الطلب للمكتب. */
+  forwarder: CommitteeMemberUser | null
+  forwarded_at: string | null
+  /** هل المستخدم الحالي مدير إدارة هذا الطلب؟ (يحسبها الباك-إند). */
+  can_department_review: boolean
+  /** null في القوائم، ولمقدّم الطلب المرفوع عن طريق مدير الإدارة. */
+  steps: CommitteeRequestStep[] | null
   created_at: string
   updated_at: string
 }
@@ -440,9 +477,12 @@ export interface CommitteeFormationRequestCreatePayload {
   chair_user_id: string
   /** اختياري — null يعني بلا أمين سر محدَّد. */
   secretary_user_id: string | null
+  /** لمن في أكثر من إدارة — يتجاهلها الباك-إند لطلب الآدمن المباشر. */
+  dep_id?: string
 }
 
 export interface CommitteeFormationRequestUpdatePayload {
+  dep_id?: string
   committee_name?: string
   statement?: string | null
   duration_type?: CommitteeDurationType
