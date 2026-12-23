@@ -41,6 +41,7 @@ import { NoteConfirmDialog } from '@/components/ui/NoteConfirmDialog'
 import { ReasonConfirmDialog } from '@/components/ui/ReasonConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { CommitteeRequestFormModal, type CommitteeRequestFormSubmitValues } from './CommitteeRequestFormModal'
+import { requestSubmitterName } from './requestPeople'
 import { RequestPipeline } from './RequestPipeline'
 import { RequestStepsTimeline } from './RequestStepsTimeline'
 import type { CommitteeFormationRequest } from '@/types'
@@ -166,6 +167,7 @@ export function CommitteeRequestDetailPage() {
 
   const isSuperAdmin = !!user?.role?.is_super_admin
   const permissions = user?.permissions ?? []
+  const submitterName = requestSubmitterName(request)
   const isOwner = user?.user_id === request.requester.user_id
   const isDraftLike = request.status === 'draft' || request.status === 'returned'
   const isPendingOfficeStage = request.status === 'submitted' || request.status === 'under_review'
@@ -421,7 +423,7 @@ export function CommitteeRequestDetailPage() {
               <CommitteeRequestStatusBadge status={request.status} />
             </div>
             <p className="mt-1 text-sm text-text-muted">
-              مقدّم الطلب: {request.requester.first_name} {request.requester.last_name}
+              مقدّم الطلب: {submitterName}
               {request.department && ` — ${request.department.name}`}
             </p>
             {/* طلب لاما 2026-11-01: المكتب التنفيذي فيه أكثر من شخص — يظهر مَن رفع
@@ -597,7 +599,7 @@ export function CommitteeRequestDetailPage() {
           {
             icon: <UserRound size={20} />,
             tone: 'bg-brand-primary/10 text-brand-primary',
-            value: `${request.requester.first_name} ${request.requester.last_name}`,
+            value: submitterName,
             label: 'مقدّم الطلب',
           },
           {
