@@ -90,7 +90,7 @@ services:
   # profiles: لا تعمل إلا بعد تفعيلها، فلا تؤثر على النشر المعتاد. التفعيل والتحديث
   # عبر deploy/update-contracts.sh (راجعي docs/modules/README.md).
   contracts-web:
-    image: ghcr.io/samermawlawi/wadi-makkah-contracts:latest
+    image: ghcr.io/wadicontracts/wadi-makkah-contracts:latest
     profiles: ["contracts"]
     restart: unless-stopped
 
